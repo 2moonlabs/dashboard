@@ -11,7 +11,21 @@ const props = defineProps<{
 
 const expanded = ref<Record<string, boolean>>({})
 
-const totalFormatter = new Intl.NumberFormat('en-US', {
+// NAV and asset values in whole dollars, as on the strategies page; cents are noise.
+// signDisplay keeps a value that rounds to zero from printing as -0.
+const navFormatter = new Intl.NumberFormat('en-US', {
+  maximumFractionDigits: 0,
+  signDisplay: 'negative'
+})
+
+// A quote is a price, not an amount, so it keeps its cents.
+const quoteFormatter = new Intl.NumberFormat('en-US', {
+  maximumFractionDigits: 2
+})
+
+// Fixed decimals so the right-aligned shares line up on the decimal point.
+const shareFormatter = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 2,
   maximumFractionDigits: 2
 })
 
@@ -45,8 +59,8 @@ function getRowId(row: AccountBalance) {
   return accountRefKey(row)
 }
 
-function formatCurrency(value: number) {
-  return `$${totalFormatter.format(value)}`
+function formatCurrency(value: number, formatter = navFormatter) {
+  return `$${formatter.format(value)}`
 }
 
 function formatAccountTotal(value: number | null) {
@@ -56,7 +70,7 @@ function formatAccountTotal(value: number | null) {
 function formatPortfolioShare(value: number | null) {
   if (value === null || portfolioTotal.value === null || portfolioTotal.value <= 0) return '-'
 
-  return `${totalFormatter.format((value / portfolioTotal.value) * 100)}%`
+  return `${shareFormatter.format((value / portfolioTotal.value) * 100)}%`
 }
 
 function formatBalance(value: number) {
@@ -135,7 +149,7 @@ const columns: TableColumn<AccountBalance>[] = [
   },
   {
     accessorKey: 'total',
-    header: 'Total',
+    header: 'NAV',
     meta: {
       class: {
         th: 'text-right',
@@ -176,7 +190,7 @@ const assetColumns: TableColumn<AccountSnapshotAsset>[] = [
         td: 'text-right'
       }
     },
-    cell: ({ row }) => h('span', { class: 'tabular-nums text-highlighted' }, formatCurrency(row.original.quote))
+    cell: ({ row }) => h('span', { class: 'tabular-nums text-highlighted' }, formatCurrency(row.original.quote, quoteFormatter))
   },
   {
     accessorKey: 'value',
