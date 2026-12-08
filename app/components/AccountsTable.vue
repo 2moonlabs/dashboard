@@ -18,9 +18,12 @@ const navFormatter = new Intl.NumberFormat('en-US', {
   signDisplay: 'negative'
 })
 
-// A quote is a price, not an amount, so it keeps its cents.
+// A quote is a price, not an amount: cents for large prices, four significant
+// digits for small ones, so a 0.0483 coin does not round to 0.05 (or to 0).
 const quoteFormatter = new Intl.NumberFormat('en-US', {
-  maximumFractionDigits: 2
+  maximumFractionDigits: 2,
+  maximumSignificantDigits: 4,
+  roundingPriority: 'morePrecision'
 })
 
 // Fixed decimals so the right-aligned shares line up on the decimal point.
@@ -29,8 +32,10 @@ const shareFormatter = new Intl.NumberFormat('en-US', {
   maximumFractionDigits: 2
 })
 
+// Eight decimals is satoshi precision, and short of the digits where float
+// arithmetic leaves residue such as 4,396.467000000001.
 const balanceFormatter = new Intl.NumberFormat('en-US', {
-  maximumFractionDigits: 12
+  maximumFractionDigits: 8
 })
 
 type AccountStatus = 'Active' | 'Idle'
@@ -59,18 +64,20 @@ function getRowId(row: AccountBalance) {
   return accountRefKey(row)
 }
 
-function formatCurrency(value: number, formatter = navFormatter) {
-  return `$${formatter.format(value)}`
+// Every amount here is USD, so no figure carries a $, as on the strategies page.
+function formatAmount(value: number) {
+  return navFormatter.format(value)
 }
 
 function formatAccountTotal(value: number | null) {
-  return value === null ? 'No data' : formatCurrency(value)
+  return value === null ? 'No data' : formatAmount(value)
 }
 
 function formatPortfolioShare(value: number | null) {
   if (value === null || portfolioTotal.value === null || portfolioTotal.value <= 0) return '-'
 
-  return `${shareFormatter.format((value / portfolioTotal.value) * 100)}%`
+  // Spaced like the strategies page's units: 9.35 %, 9.2 bp.
+  return `${shareFormatter.format((value / portfolioTotal.value) * 100)} %`
 }
 
 function formatBalance(value: number) {
@@ -190,7 +197,7 @@ const assetColumns: TableColumn<AccountSnapshotAsset>[] = [
         td: 'text-right'
       }
     },
-    cell: ({ row }) => h('span', { class: 'tabular-nums text-highlighted' }, formatCurrency(row.original.quote, quoteFormatter))
+    cell: ({ row }) => h('span', { class: 'tabular-nums text-highlighted' }, quoteFormatter.format(row.original.quote))
   },
   {
     accessorKey: 'value',
@@ -201,7 +208,7 @@ const assetColumns: TableColumn<AccountSnapshotAsset>[] = [
         td: 'text-right'
       }
     },
-    cell: ({ row }) => h('span', { class: 'tabular-nums text-highlighted' }, formatCurrency(row.original.value))
+    cell: ({ row }) => h('span', { class: 'tabular-nums text-highlighted' }, formatAmount(row.original.value))
   }
 ]
 </script>
@@ -250,7 +257,7 @@ const assetColumns: TableColumn<AccountSnapshotAsset>[] = [
           <td class="px-4 py-2 whitespace-nowrap" />
           <td class="px-4 py-2 whitespace-nowrap" />
           <td class="px-4 py-2 text-right whitespace-nowrap">
-            <span class="tabular-nums text-[13px] font-semibold text-highlighted">{{ total === null ? '-' : formatCurrency(total) }}</span>
+            <span class="tabular-nums text-[13px] font-semibold text-highlighted">{{ total === null ? '-' : formatAmount(total) }}</span>
           </td>
         </tr>
       </template>
