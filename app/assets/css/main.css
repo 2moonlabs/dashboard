@@ -19,6 +19,11 @@
   /* P&L up/down, matched on OKLCH lightness so neither sign outweighs the other. */
   --color-pnl-up: oklch(0.52 0.125 125);
   --color-pnl-down: oklch(0.52 0.19 25);
+
+  /* Staleness, in two steps. Orange keeps it apart from both P&L colours, so a
+     warning never reads as a profit (lime) or a loss (red). */
+  --color-stale: oklch(0.62 0.16 62);
+  --color-stale-strong: oklch(0.56 0.19 44);
 }
 
 :root:not(.dark),
@@ -41,6 +46,9 @@
 
   --color-pnl-up: oklch(0.763 0.155 117);
   --color-pnl-down: oklch(0.763 0.13 22);
+
+  --color-stale: oklch(0.837 0.128 66);
+  --color-stale-strong: oklch(0.75 0.183 56);
 }
 
 /* Tailwind v4 dropped the pointer cursor on buttons; restore it so every clickable control shows the hand, like links do. */

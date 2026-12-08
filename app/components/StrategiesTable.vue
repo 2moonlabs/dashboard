@@ -239,12 +239,13 @@ function formatActivity(seconds: number) {
   return `${Math.floor(hours / 24)}d`
 }
 
-// Order recency escalates yellow -> orange amber, deliberately staying off red.
-const staleOrderClass = 'text-amber-600'
+// Order recency escalates through two orange steps, which stay clear of both
+// the profit (lime) and the loss (red) colour.
+const staleOrderClass = 'text-stale-strong'
 
 function orderActivityClass(seconds: number) {
   if (seconds <= 10 * 60) return 'text-highlighted'
-  if (seconds <= 30 * 60) return 'text-amber-300'
+  if (seconds <= 30 * 60) return 'text-stale'
   return staleOrderClass
 }
 
