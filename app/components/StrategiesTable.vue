@@ -373,13 +373,7 @@ const allColumns: TableColumn<StrategyWithAccounts>[] = [
 
       return h('div', { class: 'space-y-1' }, [
         h('div', { class: 'flex min-w-0 flex-wrap items-center gap-1.5' }, [
-          // The name doubles as the edit control, so it is a real button for keyboard users.
-          // Like the server links, it gets no hover styling.
-          h('button', {
-            type: 'button',
-            class: 'text-left font-medium lowercase text-highlighted',
-            onClick: () => emit('editStrategy', row.original)
-          }, row.original.strategy_name),
+          h('span', { class: 'font-medium lowercase text-highlighted' }, row.original.strategy_name),
           row.original.active
             ? null
             : h(resolveComponent('UBadge'), {
@@ -390,8 +384,15 @@ const allColumns: TableColumn<StrategyWithAccounts>[] = [
         ]),
         h('div', { class: 'flex flex-wrap items-center gap-1' }, [
           // Record id, deliberately not a badge: it is unique per row and not
-          // filterable, unlike the tags it sits next to.
-          h('span', { class: 'font-mono text-[10px] tabular-nums text-muted' }, `#${row.original.id}`),
+          // filterable, unlike the tags it sits next to. It doubles as the edit
+          // control, so it is a real button for keyboard users; like the server
+          // links, it gets no hover styling.
+          h('button', {
+            'type': 'button',
+            'class': 'font-mono text-[10px] tabular-nums text-muted',
+            'aria-label': `Edit ${row.original.strategy_name} (#${row.original.id})`,
+            'onClick': () => emit('editStrategy', row.original)
+          }, `#${row.original.id}`),
           ...tags.map(tag => h(resolveComponent('UBadge'), {
             color: 'neutral',
             variant: 'soft',
