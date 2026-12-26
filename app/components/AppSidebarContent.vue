@@ -62,7 +62,9 @@ function setColorMode(mode: 'light' | 'dark') {
 }
 
 async function logout() {
-  const { error } = await supabase.auth.signOut()
+  // The default scope is global: it would also end this user's sessions on every
+  // other device, which then fail with "Refresh Token Not Found".
+  const { error } = await supabase.auth.signOut({ scope: 'local' })
   if (error) {
     toast.add({ title: 'Logout failed', description: error.message, color: 'error' })
     return
