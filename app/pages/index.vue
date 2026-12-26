@@ -12,10 +12,10 @@ const balances = computed(() => accounts.data.value.balances)
 const loading = computed(() => portfolio.status.value === 'pending' || accounts.status.value === 'pending')
 const fetchError = computed(() => portfolio.error.value || accounts.error.value)
 
+const snapshotTs = computed(() => accounts.data.value.snapshotTs)
 const snapshotLabel = computed(() => {
-  const { snapshotTs } = accounts.data.value
-  if (!snapshotTs) return 'No snapshot'
-  return `Snapshot ${new Date(snapshotTs).toISOString().slice(0, 19).replace('T', ' ')} UTC`
+  if (!snapshotTs.value) return 'No snapshot'
+  return `Snapshot ${new Date(snapshotTs.value).toISOString().slice(0, 19).replace('T', ' ')} UTC`
 })
 
 function pnlCard(label: string, period: string, unit: ReturnUnit) {
@@ -90,7 +90,7 @@ async function refreshPageData() {
           </div>
 
           <PortfolioNavChart :days="days" />
-          <PeriodPnlChart :days="days" />
+          <PeriodPnlChart :days="days" :snapshot-ts="snapshotTs" />
         </template>
 
         <AssetAllocation

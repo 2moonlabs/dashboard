@@ -4,12 +4,15 @@ import { chartRanges, dayTick, periodPnl, type PortfolioDay } from '~/types/port
 
 const props = defineProps<{
   days: PortfolioDay[]
+  // When the PnL of the running day was taken.
+  snapshotTs: string | null
 }>()
 const rangeDays = ref(180)
 
 type ChartMode = 'daily' | 'monthly'
-// `day` is a date, or a YYYY-MM month.
-type Bar = { day: string, pnl: ReturnType<typeof periodPnl> }
+// `day` is a date, or a YYYY-MM month. `share` is how much of it has data: less than 1
+// for the running one, and for the month in which the data begins.
+type Bar = { day: string, pnl: ReturnType<typeof periodPnl>, share: number }
 
 const chartMode = ref<ChartMode>('daily')
 const chartModeOptions: { label: string, value: ChartMode }[] = [
@@ -18,21 +21,28 @@ const chartModeOptions: { label: string, value: ChartMode }[] = [
 ]
 const monthly = computed(() => chartMode.value === 'monthly')
 
+const dayShare = ({ day }: PortfolioDay) =>
+  Math.min(Math.max((Date.parse(props.snapshotTs ?? '') - Date.parse(day)) / (24 * 60 * 60 * 1000), 0), 1)
+
 const bars = computed<Bar[]>(() => {
   if (!monthly.value) {
-    return props.days.slice(-rangeDays.value).map(day => ({ day: day.day, pnl: periodPnl([day]) }))
+    return props.days.slice(-rangeDays.value).map(day => ({ day: day.day, pnl: periodPnl([day]), share: dayShare(day) }))
   }
 
   // Calendar months: the ranges come to 3, 6, 12 and 24 of them.
   const months = [...new Set(props.days.map(({ day }) => day.slice(0, 7)))]
-  return months.slice(-Math.round(rangeDays.value / 30)).map(month => ({ day: month, pnl: periodPnl(props.days, month) }))
+  return months.slice(-Math.round(rangeDays.value / 30)).map((month) => {
+    const days = props.days.filter(({ day }) => day.startsWith(month))
+    const length = new Date(Number(month.slice(0, 4)), Number(month.slice(5)), 0).getDate()
+    return { day: month, pnl: periodPnl(days), share: days.reduce((sum, day) => sum + dayShare(day), 0) / length }
+  })
 })
 
-// Without the running month, which would pull the average down until it ends.
+// For a whole day or month: each bar counts by its share, so a new one does not pull the average down.
 const average = computed(() => {
-  const averaged = monthly.value ? bars.value.slice(0, -1) : bars.value
-  const value = averaged.reduce((sum, { pnl }) => sum + (pnl?.value ?? NaN), 0) / averaged.length
-  return signedAmount(Number.isNaN(value) ? null : value)
+  const total = bars.value.reduce((sum, { pnl }) => sum + (pnl?.value ?? NaN), 0)
+  const value = total / bars.value.reduce((sum, { share }) => sum + share, 0)
+  return signedAmount(Number.isFinite(value) ? value : null)
 })
 
 // Without a loss the bars stand on the axis line.
