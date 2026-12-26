@@ -109,7 +109,13 @@ interface StrategiesDatabase {
         Row: StrategySnapshotRow
         Insert: StrategySnapshotRow
         Update: Partial<StrategySnapshotRow>
-        Relationships: []
+        Relationships: [{
+          foreignKeyName: 'strategy_snapshots_strategy_id_fkey'
+          columns: ['strategy_id']
+          isOneToOne: false
+          referencedRelation: 'strategies'
+          referencedColumns: ['id']
+        }]
       }
       account_transfers: {
         Row: AccountTransferRow
@@ -206,6 +212,16 @@ const StrategySnapshotRowSchema = z.object({
 
 const StrategySnapshotRowsSchema = z.array(StrategySnapshotRowSchema)
 
+const StrategyBaselineSchema = z.object({
+  snapshot_ts: z.string().min(1),
+  total: StrictNumber
+})
+
+const StrategyBaselineRowsSchema = z.array(z.object({
+  id: StrictInteger,
+  strategy_snapshots: z.array(StrategyBaselineSchema)
+}))
+
 const AccountTransferRowSchema = z.object({
   id: StrictInteger,
   ts: z.string().min(1),
@@ -271,6 +287,7 @@ const UpdateStrategyResultSchema = z.object({
 })
 
 type ParsedStrategySnapshotRow = z.output<typeof StrategySnapshotRowSchema>
+type StrategyBaseline = z.output<typeof StrategyBaselineSchema>
 type ParsedAccountTransferRow = z.output<typeof AccountTransferRowSchema>
 type ParsedAccountSnapshotAssetQuoteRow = z.output<typeof AccountSnapshotAssetQuoteRowSchema>
 type PeriodKey = 'today' | 'this_week' | 'this_month' | 'this_quarter' | 'this_year'
@@ -294,7 +311,7 @@ type QuoteLookupGroup = {
 }
 
 const STABLE_ASSETS = new Set(['USD', 'USDT', 'USDC', 'DAI'])
-const QUOTE_QUERY_PAGE_SIZE = 1000
+const QUERY_PAGE_SIZE = 1000
 const QUOTE_LOOKUP_GROUP_CONCURRENCY = 4
 
 function compareStrategies(a: Strategy, b: Strategy) {
@@ -335,18 +352,23 @@ function normalizeAsset(asset: string) {
   return asset.trim().toUpperCase()
 }
 
-function buildBaselineRows(rows: ParsedStrategySnapshotRow[]) {
-  const baselines = new Map<number, ParsedStrategySnapshotRow>()
+// Supabase silently caps a response at 1000 rows by default, whatever limit is
+// asked for, so open-ended reads go page by page. The query needs a unique order.
+async function fetchAllRows<T>(
+  rowsSchema: z.ZodType<T[]>,
+  fetchPage: (from: number, to: number) => PromiseLike<{ data: unknown, error: unknown }>
+) {
+  const rows: T[] = []
 
-  for (const row of rows) {
-    // Skip failed collector runs so the period anchors on the first usable snapshot.
-    if (row.total === null) continue
-    if (baselines.has(row.strategy_id)) continue
+  for (let from = 0; ; from += QUERY_PAGE_SIZE) {
+    const { data, error } = await fetchPage(from, from + QUERY_PAGE_SIZE - 1)
+    if (error) throw error
 
-    baselines.set(row.strategy_id, row)
+    const pageRows = rowsSchema.parse(data ?? [])
+    rows.push(...pageRows)
+
+    if (pageRows.length < QUERY_PAGE_SIZE) return rows
   }
-
-  return baselines
 }
 
 function buildStrategyMembership(accounts: StrategyAccount[]) {
@@ -580,7 +602,7 @@ function buildTransferFlows(
   strategyIds: number[],
   membership: Map<number, Map<string, StrategyAccountMembership>>,
   quotePoints: Map<string, QuotePoint[]>,
-  baselinesByPeriod: Record<PeriodKey, Map<number, ParsedStrategySnapshotRow>>,
+  baselinesByPeriod: Record<PeriodKey, Map<number, StrategyBaseline>>,
   latestSnapshotTs: string
 ) {
   const latestTs = new Date(latestSnapshotTs).getTime()
@@ -621,14 +643,14 @@ function buildTransferFlows(
 
 function periodPnl(
   row: ParsedStrategySnapshotRow,
-  baselines: Map<number, ParsedStrategySnapshotRow>,
+  baselines: Map<number, StrategyBaseline>,
   transferFlows: Map<number, TransferFlow | null>
 ): StrategyPeriodPnl | null {
   const baseline = baselines.get(row.strategy_id)
   if (!baseline) return null
 
   // Guard explicitly: arithmetic would silently coerce a null total into a zero.
-  if (row.total === null || baseline.total === null) return null
+  if (row.total === null) return null
 
   // null marks a transfer that could not be priced; no entry means no transfers.
   const flow = transferFlows.get(row.strategy_id)
@@ -644,7 +666,7 @@ function periodPnl(
 
 function buildSnapshot(
   row: ParsedStrategySnapshotRow,
-  baselinesByPeriod: Record<PeriodKey, Map<number, ParsedStrategySnapshotRow>>,
+  baselinesByPeriod: Record<PeriodKey, Map<number, StrategyBaseline>>,
   transferFlows: Record<PeriodKey, Map<number, TransferFlow | null>>
 ): StrategySnapshot {
   return {
@@ -788,74 +810,48 @@ export function useStrategies() {
         yearStart.getTime()
       ))
       const strategyIds = strategies.map(strategy => strategy.id)
-      const snapshotColumns = 'snapshot_ts, strategy_id, total, last_order_placed_at, last_trade_filled_at'
+
+      // The embedded limit applies per strategy, so each one gets its own first
+      // snapshot of the period, however many rows the others have. Failed collector
+      // runs store a null total and are skipped.
+      const fetchBaselines = async (periodStart: Date) => {
+        const { data, error } = await supabase
+          .from('strategies')
+          .select('id, strategy_snapshots(snapshot_ts, total)')
+          .gte('strategy_snapshots.snapshot_ts', periodStart.toISOString())
+          .lte('strategy_snapshots.snapshot_ts', latestSnapshot.snapshot_ts)
+          .not('strategy_snapshots.total', 'is', null)
+          .order('snapshot_ts', { referencedTable: 'strategy_snapshots', ascending: true })
+          .limit(1, { referencedTable: 'strategy_snapshots' })
+
+        if (error) throw error
+
+        return new Map(StrategyBaselineRowsSchema.parse(data ?? []).flatMap(
+          strategy => strategy.strategy_snapshots.map(baseline => [strategy.id, baseline] as const)
+        ))
+      }
 
       const [
         { data: latestSnapshotData, error: latestSnapshotError },
-        { data: todaySnapshotData, error: todaySnapshotError },
-        { data: weekSnapshotData, error: weekSnapshotError },
-        { data: monthSnapshotData, error: monthSnapshotError },
-        { data: quarterSnapshotData, error: quarterSnapshotError },
-        { data: yearSnapshotData, error: yearSnapshotError }
+        todayBaselines,
+        weekBaselines,
+        monthBaselines,
+        quarterBaselines,
+        yearBaselines
       ] = await Promise.all([
         supabase
           .from('strategy_snapshots')
-          .select(snapshotColumns)
+          .select('snapshot_ts, strategy_id, total, last_order_placed_at, last_trade_filled_at')
           .eq('snapshot_ts', latestSnapshot.snapshot_ts)
           .in('strategy_id', strategyIds),
-        supabase
-          .from('strategy_snapshots')
-          .select(snapshotColumns)
-          .gte('snapshot_ts', todayStart.toISOString())
-          .lte('snapshot_ts', latestSnapshot.snapshot_ts)
-          .order('snapshot_ts', { ascending: true })
-          .order('strategy_id', { ascending: true })
-          .in('strategy_id', strategyIds)
-          .limit(1000),
-        supabase
-          .from('strategy_snapshots')
-          .select(snapshotColumns)
-          .gte('snapshot_ts', weekStart.toISOString())
-          .lte('snapshot_ts', latestSnapshot.snapshot_ts)
-          .order('snapshot_ts', { ascending: true })
-          .order('strategy_id', { ascending: true })
-          .in('strategy_id', strategyIds)
-          .limit(1000),
-        supabase
-          .from('strategy_snapshots')
-          .select(snapshotColumns)
-          .gte('snapshot_ts', monthStart.toISOString())
-          .lte('snapshot_ts', latestSnapshot.snapshot_ts)
-          .order('snapshot_ts', { ascending: true })
-          .order('strategy_id', { ascending: true })
-          .in('strategy_id', strategyIds)
-          .limit(1000),
-        supabase
-          .from('strategy_snapshots')
-          .select(snapshotColumns)
-          .gte('snapshot_ts', quarterStart.toISOString())
-          .lte('snapshot_ts', latestSnapshot.snapshot_ts)
-          .order('snapshot_ts', { ascending: true })
-          .order('strategy_id', { ascending: true })
-          .in('strategy_id', strategyIds)
-          .limit(1000),
-        supabase
-          .from('strategy_snapshots')
-          .select(snapshotColumns)
-          .gte('snapshot_ts', yearStart.toISOString())
-          .lte('snapshot_ts', latestSnapshot.snapshot_ts)
-          .order('snapshot_ts', { ascending: true })
-          .order('strategy_id', { ascending: true })
-          .in('strategy_id', strategyIds)
-          .limit(1000)
+        fetchBaselines(todayStart),
+        fetchBaselines(weekStart),
+        fetchBaselines(monthStart),
+        fetchBaselines(quarterStart),
+        fetchBaselines(yearStart)
       ])
 
       if (latestSnapshotError) throw latestSnapshotError
-      if (todaySnapshotError) throw todaySnapshotError
-      if (weekSnapshotError) throw weekSnapshotError
-      if (monthSnapshotError) throw monthSnapshotError
-      if (quarterSnapshotError) throw quarterSnapshotError
-      if (yearSnapshotError) throw yearSnapshotError
 
       const latestSnapshots = StrategySnapshotRowsSchema.parse(latestSnapshotData ?? [])
       if (!latestSnapshots.length) {
@@ -868,97 +864,76 @@ export function useStrategies() {
       }
 
       const baselinesByPeriod = {
-        today: buildBaselineRows(StrategySnapshotRowsSchema.parse(todaySnapshotData ?? [])),
-        this_week: buildBaselineRows(StrategySnapshotRowsSchema.parse(weekSnapshotData ?? [])),
-        this_month: buildBaselineRows(StrategySnapshotRowsSchema.parse(monthSnapshotData ?? [])),
-        this_quarter: buildBaselineRows(StrategySnapshotRowsSchema.parse(quarterSnapshotData ?? [])),
-        this_year: buildBaselineRows(StrategySnapshotRowsSchema.parse(yearSnapshotData ?? []))
+        today: todayBaselines,
+        this_week: weekBaselines,
+        this_month: monthBaselines,
+        this_quarter: quarterBaselines,
+        this_year: yearBaselines
       }
 
-      // Assumes the strategy transfer window stays below the UI fetch cap.
-      // Paginate or move this calculation server-side if transfer volume grows.
-      const { data: transferData, error: transferError } = await supabase
+      const transfers = await fetchAllRows(AccountTransferRowsSchema, (from, to) => supabase
         .from('account_transfers')
         .select('id, ts, transfer_type, from_connector, from_account_user, from_account_name, from_account_type, to_connector, to_account_user, to_account_name, to_account_type, asset, amount')
         .gt('ts', transferStart.toISOString())
         .lte('ts', latestSnapshot.snapshot_ts)
         .order('ts', { ascending: true })
-        .limit(5000)
+        .order('id', { ascending: true })
+        .range(from, to))
 
-      if (transferError) throw transferError
-
-      const transfers = AccountTransferRowsSchema.parse(transferData ?? [])
       const strategyMembership = buildStrategyMembership(accounts)
       const quoteLookupGroups = buildQuoteLookupGroups(transfers, strategyIds, strategyMembership)
-      const quoteRows: ParsedAccountSnapshotAssetQuoteRow[] = []
+      const quoteColumns = 'snapshot_ts, connector, account_user, account_name, account_type, asset, quote'
+      const quoteRowsByGroup = await mapInConcurrentChunks(
+        quoteLookupGroups,
+        QUOTE_LOOKUP_GROUP_CONCURRENCY,
+        async (group) => {
+          const rows: ParsedAccountSnapshotAssetQuoteRow[] = []
+          const baseQuery = () => supabase
+            .from('account_snapshot_assets')
+            .select(quoteColumns)
+            .eq('connector', group.account.connector)
+            .eq('account_user', group.account.account_user)
+            .eq('account_name', group.account.account_name)
+            .eq('account_type', group.account.account_type)
+            .eq('asset', group.asset)
 
-      if (quoteLookupGroups.length) {
-        const quoteColumns = 'snapshot_ts, connector, account_user, account_name, account_type, asset, quote'
-        const quoteRowsByGroup = await mapInConcurrentChunks(
-          quoteLookupGroups,
-          QUOTE_LOOKUP_GROUP_CONCURRENCY,
-          async (group) => {
-            const rows: ParsedAccountSnapshotAssetQuoteRow[] = []
-            const baseQuery = () => supabase
-              .from('account_snapshot_assets')
-              .select(quoteColumns)
-              .eq('connector', group.account.connector)
-              .eq('account_user', group.account.account_user)
-              .eq('account_name', group.account.account_name)
-              .eq('account_type', group.account.account_type)
-              .eq('asset', group.asset)
+          const [
+            { data: beforeData, error: beforeError },
+            { data: afterData, error: afterError }
+          ] = await Promise.all([
+            baseQuery()
+              .lte('snapshot_ts', group.startTs)
+              .order('snapshot_ts', { ascending: false })
+              .limit(1)
+              .maybeSingle(),
+            baseQuery()
+              .gte('snapshot_ts', group.endTs)
+              .order('snapshot_ts', { ascending: true })
+              .limit(1)
+              .maybeSingle()
+          ])
 
-            const [
-              { data: beforeData, error: beforeError },
-              { data: afterData, error: afterError }
-            ] = await Promise.all([
-              baseQuery()
-                .lte('snapshot_ts', group.startTs)
-                .order('snapshot_ts', { ascending: false })
-                .limit(1)
-                .maybeSingle(),
-              baseQuery()
-                .gte('snapshot_ts', group.endTs)
-                .order('snapshot_ts', { ascending: true })
-                .limit(1)
-                .maybeSingle()
-            ])
+          if (beforeError) throw beforeError
+          if (afterError) throw afterError
 
-            if (beforeError) throw beforeError
-            if (afterError) throw afterError
-
-            for (const data of [beforeData, afterData]) {
-              const row = AccountSnapshotAssetQuoteRowSchema.nullable().parse(data)
-              if (row) rows.push(row)
-            }
-
-            for (let from = 0; ; from += QUOTE_QUERY_PAGE_SIZE) {
-              const { data, error } = await baseQuery()
-                .gte('snapshot_ts', group.startTs)
-                .lte('snapshot_ts', group.endTs)
-                .order('snapshot_ts', { ascending: true })
-                .range(from, from + QUOTE_QUERY_PAGE_SIZE - 1)
-
-              if (error) throw error
-
-              const pageRows = AccountSnapshotAssetQuoteRowsSchema.parse(data ?? [])
-              rows.push(...pageRows)
-
-              if (pageRows.length < QUOTE_QUERY_PAGE_SIZE) break
-            }
-
-            return rows
+          for (const data of [beforeData, afterData]) {
+            const row = AccountSnapshotAssetQuoteRowSchema.nullable().parse(data)
+            if (row) rows.push(row)
           }
-        )
 
-        quoteRows.push(...quoteRowsByGroup.flat())
-      }
+          return rows.concat(await fetchAllRows(AccountSnapshotAssetQuoteRowsSchema, (from, to) => baseQuery()
+            .gte('snapshot_ts', group.startTs)
+            .lte('snapshot_ts', group.endTs)
+            .order('snapshot_ts', { ascending: true })
+            .range(from, to)))
+        }
+      )
 
       const transferFlows = buildTransferFlows(
         transfers,
         strategyIds,
         strategyMembership,
-        buildQuotePoints(quoteRows),
+        buildQuotePoints(quoteRowsByGroup.flat()),
         baselinesByPeriod,
         latestSnapshot.snapshot_ts
       )

@@ -83,7 +83,7 @@ function sumTotal() {
 
 // PnL and capital base are summed over the same strategies, so the footer ratio
 // is the Modified Dietz return of that combined cohort. A strategy missing this
-// period (a baseline outside the fetch window, say) contributes to neither side.
+// period (a transfer that could not be priced, say) contributes to neither side.
 function sumPeriod(key: 'today' | 'this_week' | 'this_month' | 'this_quarter' | 'this_year'): StrategyPeriodPnl | null {
   const pnls = props.data.flatMap(strategy => strategy.snapshot?.[key] ?? [])
   if (!pnls.length) return null
