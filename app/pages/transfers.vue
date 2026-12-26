@@ -159,6 +159,15 @@ watch(() => form.transfer_type, (transferType) => {
   }
 })
 
+// A transfer needs two different accounts.
+const toAccountOptions = computed(() => accountOptions.value.filter(option => option.value !== form.fromAccountKey))
+
+watch(() => form.fromAccountKey, (fromAccountKey) => {
+  if (fromAccountKey === form.toAccountKey) {
+    form.toAccountKey = undefined
+  }
+})
+
 function toDateTimeLocal(date: Date) {
   const localTime = new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
   return localTime.toISOString().slice(0, 16)
@@ -181,7 +190,7 @@ function resetForm() {
   form.ts = toDateTimeLocal(new Date())
   form.transfer_type = selectedTypes.value[0] ?? 'deposit'
   form.fromAccountKey = form.transfer_type === 'deposit' || !defaultAccount ? undefined : accountRefKey(defaultAccount)
-  form.toAccountKey = form.transfer_type === 'withdraw' || !defaultAccount ? undefined : accountRefKey(defaultAccount)
+  form.toAccountKey = form.transfer_type !== 'deposit' || !defaultAccount ? undefined : accountRefKey(defaultAccount)
   form.asset = 'USD'
   form.amount = 0
   form.note = ''
@@ -380,7 +389,7 @@ async function onSubmit(event: FormSubmitEvent<TransferForm>) {
         >
           <USelectMenu
             v-model="form.toAccountKey"
-            :items="accountOptions"
+            :items="toAccountOptions"
             value-key="value"
             placeholder="Select account"
             searchable
