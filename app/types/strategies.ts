@@ -27,6 +27,9 @@ export interface StrategyPeriodPnl {
   // Modified Dietz capital base: the baseline total plus each in-period
   // transfer weighted by the share of the period it was invested.
   basis: number
+  // Milliseconds from the baseline to the latest snapshot, which the basis is
+  // averaged over. It is shorter for a strategy that started mid-period.
+  span: number
 }
 
 export interface StrategySnapshot {

@@ -82,15 +82,21 @@ function sumTotal() {
 }
 
 // PnL and capital base are summed over the same strategies, so the footer ratio
-// is the Modified Dietz return of that combined cohort. A strategy missing this
-// period (a transfer that could not be priced, say) contributes to neither side.
+// is the Modified Dietz return of that combined cohort. The cohort's period opens
+// at its earliest baseline, so a strategy that started later has its base scaled
+// to the share of the period it ran. A strategy missing this period (a transfer
+// that could not be priced, say) contributes to neither side.
 function sumPeriod(key: 'today' | 'this_week' | 'this_month' | 'this_quarter' | 'this_year'): StrategyPeriodPnl | null {
   const pnls = props.data.flatMap(strategy => strategy.snapshot?.[key] ?? [])
   if (!pnls.length) return null
 
+  // Zero while the period's first snapshot is still the latest one.
+  const span = Math.max(...pnls.map(pnl => pnl.span))
+
   return {
     value: pnls.reduce((sum, pnl) => sum + pnl.value, 0),
-    basis: pnls.reduce((sum, pnl) => sum + pnl.basis, 0)
+    basis: pnls.reduce((sum, pnl) => sum + pnl.basis * (span ? pnl.span / span : 1), 0),
+    span
   }
 }
 

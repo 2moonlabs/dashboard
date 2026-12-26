@@ -660,7 +660,8 @@ function periodPnl(
 
   return {
     value: row.total - baseline.total - net,
-    basis: baseline.total + weighted
+    basis: baseline.total + weighted,
+    span: new Date(row.snapshot_ts).getTime() - new Date(baseline.snapshot_ts).getTime()
   }
 }
 
