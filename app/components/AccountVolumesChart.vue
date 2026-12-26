@@ -85,8 +85,22 @@ const series = reactive([
 const visibleSeries = computed(() => series.filter(({ key, visible }) =>
   visible && points.value.some(point => point[key] !== null)
 ))
+// A hidden line stays in the chart without values: taking it out would make it vanish at once instead of fading.
+const hidden = () => undefined
+// Only that is animated. Other data gets a new chart, as lines with gaps would tangle on the way to it.
+const duration = ref(0)
+const version = ref(0)
+watch(chartPoints, () => {
+  duration.value = 0
+  version.value++
+})
 // The crosshair ignores accessors that change after it is mounted, so these check the visibility themselves.
 const crosshairY = series.map(item => (point: ChartPoint) => item.visible ? item.y(point) : undefined)
+
+function toggle(item: { visible: boolean }) {
+  duration.value = 600
+  item.visible = !item.visible
+}
 
 function formatVolume(value: number | null, compact = false) {
   if (value === null) return '-'
@@ -121,10 +135,10 @@ const tooltipTemplate = (point: ChartPoint) => {
             v-for="item in series"
             :key="item.key"
             type="button"
-            class="flex items-center gap-1.5 text-muted"
+            class="flex items-center gap-1.5 text-muted transition"
             :class="{ 'opacity-40': !item.visible }"
             :aria-pressed="item.visible"
-            @click="item.visible = !item.visible"
+            @click="toggle(item)"
           >
             <span class="size-2 rounded-full" :style="{ background: item.color }" />
             {{ item.label }}
@@ -143,18 +157,19 @@ const tooltipTemplate = (point: ChartPoint) => {
       <ClientOnly>
         <VisXYContainer
           v-if="hasChartData"
+          :key="version"
           :data="chartPoints"
+          :duration="duration"
           :padding="{ top: 24, right: 16, bottom: 8, left: 16 }"
           aria-label="Rolling 30-day spot and futures volume history"
           class="h-96"
         >
           <VisLine
-            v-for="item in visibleSeries"
+            v-for="item in series"
             :key="item.key"
             :x="x"
-            :y="item.y"
+            :y="item.visible ? item.y : hidden"
             :color="item.color"
-            :duration="chartPoints.length < points.length ? 0 : undefined"
           />
           <template v-if="showScatter">
             <VisScatter
@@ -171,11 +186,11 @@ const tooltipTemplate = (point: ChartPoint) => {
             :x="x"
             :tick-format="formatUtcTick"
           />
-          <!-- Without a line it would show a made-up scale from 0 to 1. -->
+          <!-- Without a line it would show a made-up scale from 0 to 1. With v-if it would come back too late to be drawn. -->
           <VisAxis
-            v-if="visibleSeries.length"
             type="y"
             :tick-format="yTicks"
+            :tick-values="visibleSeries.length ? undefined : []"
           />
           <VisCrosshair
             :x="x"
