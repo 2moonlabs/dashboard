@@ -9,6 +9,7 @@ export interface PortfolioDay {
 
 // What the charts offer, in days. The page loads the longest once.
 export const chartRanges = [
+  { label: '3 months', value: 90 },
   { label: '6 months', value: 180 },
   { label: '1 year', value: 365 },
   { label: '2 years', value: 730 }

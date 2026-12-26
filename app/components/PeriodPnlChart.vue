@@ -23,7 +23,7 @@ const bars = computed<Bar[]>(() => {
     return props.days.slice(-rangeDays.value).map(day => ({ day: day.day, pnl: periodPnl([day]) }))
   }
 
-  // Calendar months: the ranges come to 6, 12 and 24 of them.
+  // Calendar months: the ranges come to 3, 6, 12 and 24 of them.
   const months = [...new Set(props.days.map(({ day }) => day.slice(0, 7)))]
   return months.slice(-Math.round(rangeDays.value / 30)).map(month => ({ day: month, pnl: periodPnl(props.days, month) }))
 })
@@ -88,8 +88,10 @@ const tooltip = ({ day, pnl }: Bar) => {
           :bar-max-width="monthly ? 48 : 24"
           :bar-padding="0.2"
         />
+        <!-- A few bars alone would get unlabelled ticks between them. -->
         <VisAxis
           type="x"
+          :num-ticks="bars.length < 6 ? bars.length - 1 : undefined"
           :tick-format="xTick"
           :grid-line="false"
           :min-max-ticks-only-when-width-is-less="400"
