@@ -1,24 +1,103 @@
 <script setup lang="ts">
-const user = useSupabaseUser()
+import { periodPnl } from '~/types/portfolio'
+import type { ReturnUnit } from '~/utils/number'
+
+const [portfolio, accounts] = await Promise.all([
+  usePortfolioDays(),
+  useLatestAccountBalances()
+])
+
+const days = portfolio.data
+const balances = computed(() => accounts.data.value.balances)
+const loading = computed(() => portfolio.status.value === 'pending' || accounts.status.value === 'pending')
+const fetchError = computed(() => portfolio.error.value || accounts.error.value)
+
+const snapshotLabel = computed(() => {
+  const { snapshotTs } = accounts.data.value
+  if (!snapshotTs) return 'No snapshot'
+  return `Snapshot ${new Date(snapshotTs).toISOString().slice(0, 19).replace('T', ' ')} UTC`
+})
+
+function pnlCard(label: string, period: string, unit: ReturnUnit) {
+  const pnl = periodPnl(days.value, period)
+  const amount = signedAmount(pnl?.value)
+  const ratio = signedReturn(pnl?.ratio, unit)
+  const since = days.value.find(({ day }) => day.startsWith(period))?.day
+
+  return { label, value: withPlus(amount), valueClass: signClass(amount.sign), ratio, note: `Since ${since}` }
+}
+
+const cards = computed(() => {
+  const today = days.value.at(-1)
+  if (!today) return []
+
+  return [
+    pnlCard('Today', today.day, 'bp'),
+    pnlCard('This month', today.day.slice(0, 7), '%'),
+    pnlCard('This year', today.day.slice(0, 4), '%'),
+    { label: 'NAV', value: signedAmount(today.nav).text, valueClass: 'text-highlighted', ratio: null, note: snapshotLabel.value }
+  ]
+})
+
+async function refreshPageData() {
+  await Promise.all([portfolio.refresh(), accounts.refresh()])
+}
 </script>
 
 <template>
   <AppPage title="Overview">
+    <template #actions>
+      <AppRefreshButton
+        :loading="loading"
+        @refresh="refreshPageData"
+      />
+    </template>
+
     <template #default>
-      <UCard>
-        <template #header>
-          <p class="text-xs text-muted uppercase">
-            Welcome
-          </p>
-          <p class="text-xl font-semibold text-highlighted mt-1">
-            {{ user?.email ?? 'Trader' }}
-          </p>
+      <div class="space-y-4">
+        <UAlert
+          v-if="fetchError"
+          color="error"
+          variant="soft"
+          icon="i-lucide-triangle-alert"
+          title="Failed to load overview"
+          :description="String((fetchError as Error)?.message ?? fetchError)"
+        />
+
+        <template v-if="days.length">
+          <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <UCard
+              v-for="card in cards"
+              :key="card.label"
+              :ui="{ body: 'p-4! tabular-nums' }"
+            >
+              <p class="text-xs font-medium uppercase tracking-wider text-muted">
+                {{ card.label }}
+              </p>
+              <p
+                class="mt-1 text-xl font-semibold"
+                :class="card.valueClass"
+              >
+                {{ card.value }}
+              </p>
+              <p class="mt-1 text-xs text-muted">
+                <template v-if="card.ratio">
+                  <span :class="signClass(card.ratio.sign)">{{ withPlus(card.ratio) }}</span> ·
+                </template>
+                {{ card.note }}
+              </p>
+            </UCard>
+          </div>
+
+          <PortfolioNavChart :days="days" />
+          <DailyPnlChart :days="days" />
         </template>
 
-        <p class="text-sm text-muted">
-          Pick a section from the sidebar to get started. More widgets coming here soon.
-        </p>
-      </UCard>
+        <AssetAllocation
+          v-if="balances.length"
+          :balances="balances"
+        />
+      </div>
     </template>
   </AppPage>
 </template>

@@ -51,6 +51,23 @@
   --color-stale-strong: oklch(0.75 0.183 56);
 }
 
+/* Every chart follows the app theme. */
+.unovis-xy-container {
+  --vis-font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+
+  --vis-crosshair-line-stroke-color: var(--ui-primary);
+  --vis-crosshair-circle-stroke-color: var(--ui-bg);
+
+  --vis-axis-grid-color: var(--ui-border);
+  --vis-axis-tick-color: var(--ui-border);
+  --vis-axis-tick-label-color: var(--ui-text-muted);
+
+  --vis-tooltip-background-color: var(--ui-bg);
+  --vis-tooltip-border-color: var(--ui-border);
+  --vis-tooltip-text-color: var(--ui-text-highlighted);
+}
+
 /* Tailwind v4 dropped the pointer cursor on buttons; restore it so every clickable control shows the hand, like links do. */
 @layer base {
   button:not(:disabled),

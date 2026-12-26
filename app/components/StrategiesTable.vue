@@ -4,6 +4,7 @@ import type { TableColumn } from '@nuxt/ui'
 import type { AccountRef } from '~/types/accounts'
 import { accountRefKey, accountRefLabel } from '~/types/accounts'
 import type { StrategyAccount, StrategyPeriodPnl, StrategyServer, StrategyWithAccounts } from '~/types/strategies'
+import type { ReturnUnit } from '~/utils/number'
 
 const props = defineProps<{
   data: StrategyWithAccounts[]
@@ -48,20 +49,6 @@ const pnlValueFormatter = new Intl.NumberFormat('en-US', {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2
 })
-
-type ReturnUnit = 'bp' | '%'
-
-// Percent periods keep two decimals: at one, a quiet week reads as a wall of 0.0 %.
-const returnUnits: Record<ReturnUnit, { multiplier: number, formatter: Intl.NumberFormat }> = {
-  'bp': {
-    multiplier: 10000,
-    formatter: new Intl.NumberFormat('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
-  },
-  '%': {
-    multiplier: 100,
-    formatter: new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-  }
-}
 
 function placeholder() {
   return h('span', { class: 'text-muted' }, '-')
@@ -153,25 +140,6 @@ function navCell(value: number | null | undefined) {
   return h('span', { class: 'tabular-nums text-[13px] font-medium text-highlighted' }, signedNumber(value, navFormatter).text)
 }
 
-// Sign and colour follow the rounded figure, so a value that displays as zero
-// carries neither a minus sign nor a profit or loss colour.
-function signedNumber(value: number, formatter: Intl.NumberFormat) {
-  const factor = 10 ** (formatter.resolvedOptions().maximumFractionDigits ?? 0)
-  const magnitude = Math.round(Math.abs(value) * factor) / factor
-  const sign = magnitude === 0 ? 0 : Math.sign(value)
-
-  return {
-    sign,
-    text: `${sign < 0 ? '-' : ''}${formatter.format(magnitude)}`
-  }
-}
-
-function signClass(sign: number) {
-  if (sign < 0) return 'text-pnl-down'
-  if (sign > 0) return 'text-pnl-up'
-  return 'text-muted'
-}
-
 function relativePnl(pnl: StrategyPeriodPnl) {
   // A non-positive capital base (early withdrawals exceeding the baseline, or a
   // corrupt snapshot) has no meaningful ratio, so none is shown.
@@ -190,13 +158,12 @@ function pnlCell(pnl: StrategyPeriodPnl | null | undefined, unit: ReturnUnit) {
   if (!pnl) return placeholder()
 
   const ratio = relativePnl(pnl)
-  const { multiplier, formatter } = returnUnits[unit]
-  const shown = ratio === null ? null : signedNumber(ratio * multiplier, formatter)
+  const shown = ratio === null ? null : signedReturn(ratio, unit)
 
   return h('div', { class: 'flex flex-col items-end gap-0.5' }, [
     shown === null
       ? placeholder()
-      : h('span', { class: `${signClass(shown.sign)} tabular-nums text-[13px] font-medium` }, `${shown.text} ${unit}`),
+      : h('span', { class: `${signClass(shown.sign)} tabular-nums text-[13px] font-medium` }, shown.text),
     h('span', { class: 'tabular-nums text-[11px] text-muted' }, signedNumber(pnl.value, pnlValueFormatter).text)
   ])
 }
