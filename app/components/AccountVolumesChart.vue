@@ -15,8 +15,6 @@ type ChartPoint = {
 
 const maxVisibleScatterPoints = 300
 const maxRenderedPoints = 1000
-const spotColor = 'var(--ui-primary)'
-const futuresColor = 'var(--ui-info)'
 const compactNumberFormatter = new Intl.NumberFormat('en-US', {
   notation: 'compact',
   maximumFractionDigits: 2
@@ -78,8 +76,17 @@ const hasChartData = computed(() => points.value.some(
 ))
 const showScatter = computed(() => chartPoints.value.length <= maxVisibleScatterPoints)
 const x = (point: ChartPoint) => point.time.getTime()
-const spotY = (point: ChartPoint) => point.spotVolume ?? undefined
-const futuresY = (point: ChartPoint) => point.futuresVolume ?? undefined
+
+// The legend shows and hides each one.
+const series = reactive([
+  { key: 'spotVolume' as const, label: 'Spot', color: 'var(--ui-primary)', y: (point: ChartPoint) => point.spotVolume ?? undefined, visible: true },
+  { key: 'futuresVolume' as const, label: 'Futures', color: 'var(--ui-info)', y: (point: ChartPoint) => point.futuresVolume ?? undefined, visible: true }
+])
+const visibleSeries = computed(() => series.filter(({ key, visible }) =>
+  visible && points.value.some(point => point[key] !== null)
+))
+// The crosshair ignores accessors that change after it is mounted, so these check the visibility themselves.
+const crosshairY = series.map(item => (point: ChartPoint) => item.visible ? item.y(point) : undefined)
 
 function formatVolume(value: number | null, compact = false) {
   if (value === null) return '-'
@@ -96,8 +103,13 @@ function formatUtcTick(value: number) {
   return date.toISOString().slice(5, 16).replace('T', ' ')
 }
 
-const yTicks = (value: number) => formatVolume(value, true)
-const tooltipTemplate = (point: ChartPoint) => `<div>${formatUtcDateTime(point.time)}</div><div>Spot: ${formatVolume(point.spotVolume)}&nbsp;&nbsp; Futures: ${formatVolume(point.futuresVolume)}</div>`
+// Close ticks can share a compact label, so those are written in full.
+const yTicks = (value: number, _index: number, ticks: number[]) =>
+  formatVolume(value, new Set(ticks.map(tick => formatVolume(tick, true))).size === ticks.length)
+const tooltipTemplate = (point: ChartPoint) => {
+  const volumes = visibleSeries.value.map(({ key, label }) => `${label}: ${formatVolume(point[key])}`)
+  return `<div>${formatUtcDateTime(point.time)}</div><div>${volumes.join('&nbsp;&nbsp; ')}</div>`
+}
 </script>
 
 <template>
@@ -105,23 +117,23 @@ const tooltipTemplate = (point: ChartPoint) => `<div>${formatUtcDateTime(point.t
     <template #header>
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-          <span class="flex items-center gap-1.5">
-            <span class="size-2 rounded-full bg-primary" />
-            <span class="text-muted">Spot</span>
-          </span>
-          <span class="flex items-center gap-1.5">
-            <span class="size-2 rounded-full bg-info" />
-            <span class="text-muted">Futures</span>
-          </span>
+          <button
+            v-for="item in series"
+            :key="item.key"
+            type="button"
+            class="flex items-center gap-1.5 text-muted"
+            :class="{ 'opacity-40': !item.visible }"
+            :aria-pressed="item.visible"
+            @click="item.visible = !item.visible"
+          >
+            <span class="size-2 rounded-full" :style="{ background: item.color }" />
+            {{ item.label }}
+          </button>
         </div>
         <div v-if="latest" class="flex flex-wrap gap-x-4 gap-y-1 text-sm tabular-nums sm:justify-end">
-          <p class="whitespace-nowrap">
-            <span class="text-muted">Spot: </span>
-            <span class="font-medium text-highlighted">{{ formatVolume(latest.spotVolume) }}</span>
-          </p>
-          <p class="whitespace-nowrap">
-            <span class="text-muted">Futures: </span>
-            <span class="font-medium text-highlighted">{{ formatVolume(latest.futuresVolume) }}</span>
+          <p v-for="item in series" :key="item.key" class="whitespace-nowrap">
+            <span class="text-muted">{{ item.label }}: </span>
+            <span class="font-medium text-highlighted">{{ formatVolume(latest[item.key]) }}</span>
           </p>
         </div>
       </div>
@@ -137,44 +149,38 @@ const tooltipTemplate = (point: ChartPoint) => `<div>${formatUtcDateTime(point.t
           class="h-96"
         >
           <VisLine
+            v-for="item in visibleSeries"
+            :key="item.key"
             :x="x"
-            :y="spotY"
-            :color="spotColor"
+            :y="item.y"
+            :color="item.color"
             :duration="chartPoints.length < points.length ? 0 : undefined"
           />
-          <VisLine
-            :x="x"
-            :y="futuresY"
-            :color="futuresColor"
-            :duration="chartPoints.length < points.length ? 0 : undefined"
-          />
-          <VisScatter
-            v-if="showScatter"
-            :x="x"
-            :y="spotY"
-            :size="4"
-            :color="spotColor"
-          />
-          <VisScatter
-            v-if="showScatter"
-            :x="x"
-            :y="futuresY"
-            :size="4"
-            :color="futuresColor"
-          />
+          <template v-if="showScatter">
+            <VisScatter
+              v-for="item in visibleSeries"
+              :key="item.key"
+              :x="x"
+              :y="item.y"
+              :size="4"
+              :color="item.color"
+            />
+          </template>
           <VisAxis
             type="x"
             :x="x"
             :tick-format="formatUtcTick"
           />
+          <!-- Without a line it would show a made-up scale from 0 to 1. -->
           <VisAxis
+            v-if="visibleSeries.length"
             type="y"
             :tick-format="yTicks"
           />
           <VisCrosshair
             :x="x"
-            :y="[spotY, futuresY]"
-            :color="[spotColor, futuresColor]"
+            :y="crosshairY"
+            :color="series.map(item => item.color)"
             :template="tooltipTemplate"
           />
           <VisTooltip />
