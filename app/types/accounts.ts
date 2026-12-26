@@ -1,4 +1,4 @@
-export const CONNECTORS = ['bitstamp', 'coinbase', 'kraken', 'gemini', 'gate', 'woox'] as const
+export const CONNECTORS = ['bitstamp', 'coinbase', 'kraken', 'gemini', 'gate'] as const
 
 export const TRANSFER_TYPES = ['deposit', 'withdraw', 'internal_transfer'] as const
 
