@@ -2,7 +2,6 @@
 import { z } from 'zod'
 import type { FormSubmitEvent } from '@nuxt/ui'
 import {
-  CONNECTOR_OPTIONS,
   TRANSFER_TYPE_OPTIONS,
   TRANSFER_TYPES,
   accountRefKey,
@@ -39,18 +38,7 @@ const loadingTransfers = computed(() => transfersStatus.value === 'pending')
 const refreshing = computed(() => accountsStatus.value === 'pending' || transfersStatus.value === 'pending')
 const fetchError = computed(() => accountsError.value || transfersError.value)
 
-const connectorOptions = computed(() => {
-  const transferConnectors = (transfers.value ?? []).flatMap(transfer => [
-    transfer.from_connector,
-    transfer.to_connector
-  ]).filter((connector): connector is string => Boolean(connector))
-
-  return uniqueSortedConnectors([
-    ...CONNECTOR_OPTIONS.map(option => option.value),
-    ...(accounts.value ?? []).map(account => account.connector),
-    ...transferConnectors
-  ])
-})
+const connectorOptions = computed(() => uniqueSortedConnectors((accounts.value ?? []).map(account => account.connector)))
 
 const accountOptions = computed(() => (accounts.value ?? []).map(account => ({
   label: accountRefLabel(account),

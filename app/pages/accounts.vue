@@ -19,12 +19,7 @@ const snapshotTs = computed(() => accountBalances.value?.snapshotTs ?? null)
 
 const connectorOptions = computed(() => uniqueSortedConnectors(balances.value.map(account => account.connector)))
 
-const typeOptions = computed(() => [...new Set([
-  'spot',
-  'futures',
-  'margin',
-  ...balances.value.map(account => account.account_type)
-])].sort())
+const typeOptions = computed(() => [...new Set(balances.value.map(account => account.account_type))].sort())
 
 const userOptions = computed(() => [...new Set(balances.value.map(account => account.account_user))].sort())
 

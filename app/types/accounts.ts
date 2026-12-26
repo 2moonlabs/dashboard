@@ -1,5 +1,3 @@
-export const CONNECTORS = ['bitstamp', 'coinbase', 'kraken', 'gemini', 'gate'] as const
-
 export const TRANSFER_TYPES = ['deposit', 'withdraw', 'internal_transfer'] as const
 
 export type TransferType = typeof TRANSFER_TYPES[number]
@@ -91,36 +89,21 @@ export interface NewAccountTransferInput {
   note: string
 }
 
-export const CONNECTOR_OPTIONS = CONNECTORS.map(connector => ({
-  label: connector,
-  value: connector
-}))
-
 export const TRANSFER_TYPE_OPTIONS: { label: string, value: TransferType }[] = [
   { label: 'Deposit', value: 'deposit' },
   { label: 'Withdraw', value: 'withdraw' },
   { label: 'Internal transfer', value: 'internal_transfer' }
 ]
 
-const CONNECTOR_ORDER: Record<string, number> = Object.fromEntries(
-  CONNECTORS.map((connector, index) => [connector, index])
-)
-
-export function compareConnectors(a: string, b: string) {
-  const rankA = CONNECTOR_ORDER[a] ?? Number.MAX_SAFE_INTEGER
-  const rankB = CONNECTOR_ORDER[b] ?? Number.MAX_SAFE_INTEGER
-  return rankA - rankB || a.localeCompare(b)
-}
-
 export function compareAccounts(a: Account, b: Account) {
-  return compareConnectors(a.connector, b.connector)
+  return a.connector.localeCompare(b.connector)
     || a.account_user.localeCompare(b.account_user)
     || a.account_name.localeCompare(b.account_name)
     || a.account_type.localeCompare(b.account_type)
 }
 
 export function compareAccountVolumes(a: AccountVolume, b: AccountVolume) {
-  return compareConnectors(a.connector, b.connector)
+  return a.connector.localeCompare(b.connector)
     || a.account_user.localeCompare(b.account_user)
     || a.account_name.localeCompare(b.account_name)
 }
@@ -155,5 +138,5 @@ export function transferSideLabel(transfer: AccountTransfer, side: 'from' | 'to'
 }
 
 export function uniqueSortedConnectors(connectors: string[]) {
-  return [...new Set(connectors)].sort(compareConnectors)
+  return [...new Set(connectors)].sort()
 }
