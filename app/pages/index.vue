@@ -90,7 +90,7 @@ async function refreshPageData() {
           </div>
 
           <PortfolioNavChart :days="days" />
-          <DailyPnlChart :days="days" />
+          <PeriodPnlChart :days="days" />
         </template>
 
         <AssetAllocation

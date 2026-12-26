@@ -15,7 +15,7 @@ export const chartRanges = [
 ]
 
 /** Axis label of the day at `index`, with the year once the days span more than one. */
-export function dayTick(days: PortfolioDay[], index: number) {
+export function dayTick(days: { day: string }[], index: number) {
   return days[index]?.day.slice(days.length > 365 ? 0 : 5) ?? ''
 }
 

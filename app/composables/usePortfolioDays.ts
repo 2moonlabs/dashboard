@@ -28,7 +28,7 @@ export function usePortfolioDays() {
     'portfolio-days',
     async () => {
       const since = new Date()
-      since.setUTCDate(since.getUTCDate() - Math.max(...chartRanges.map(({ value }) => value)) + 1)
+      since.setUTCDate(since.getUTCDate() - Math.max(...chartRanges.map(({ value }) => value)))
 
       // Aggregated in the database: the raw snapshots run to thousands of rows a day.
       const { data, error } = await supabase.rpc('portfolio_daily', {

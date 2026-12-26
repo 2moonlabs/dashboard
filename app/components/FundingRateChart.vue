@@ -107,19 +107,7 @@ const annualizedClass = computed(() => {
   <UCard ref="cardRef" :ui="{ root: 'overflow-visible', header: 'p-4!', body: 'px-0! pt-0! pb-3!' }">
     <template #header>
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div class="flex w-fit shrink-0 rounded-md border border-default p-0.5">
-          <button
-            v-for="option in chartModeOptions"
-            :key="option.value"
-            type="button"
-            class="rounded px-2 py-1 text-sm font-medium transition"
-            :class="chartMode === option.value ? 'bg-primary/12 text-primary' : 'text-muted hover:text-highlighted'"
-            :aria-pressed="chartMode === option.value"
-            @click="chartMode = option.value"
-          >
-            {{ option.label }}
-          </button>
-        </div>
+        <AppModeToggle v-model="chartMode" :items="chartModeOptions" />
         <div
           v-if="latest"
           class="flex flex-wrap gap-x-4 gap-y-1 text-sm font-medium tabular-nums sm:justify-end"
