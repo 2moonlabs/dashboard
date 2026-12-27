@@ -2,10 +2,12 @@
 import { periodPnl } from '~/types/portfolio'
 import type { ReturnUnit } from '~/utils/number'
 
+// With keys of their own: Nuxt does not load data again that the previous page shares, so
+// it could be from an earlier run than the days.
 const sources = await Promise.all([
   usePortfolioDays(),
-  useLatestAccountBalances(),
-  useStrategies()
+  useLatestAccountBalances('overview-accounts'),
+  useStrategies('overview-strategies')
 ])
 
 const [{ data: days }, { data: accounts }, { data: allStrategies }] = sources

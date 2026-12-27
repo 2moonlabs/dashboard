@@ -249,11 +249,11 @@ function activeStrategyAccountKeys(strategies: StrategyStatusRow[], strategyAcco
   )
 }
 
-export function useLatestAccountBalances() {
+export function useLatestAccountBalances(key = 'account-balances-latest') {
   const supabase = useSupabaseClient<AccountTransfersDatabase>()
 
   return useAsyncData<LatestAccountBalances>(
-    'account-balances-latest',
+    key,
     async () => {
       const [
         { data: accountData, error: accountError },

@@ -694,11 +694,11 @@ function buildStrategyAccountRows(input: NewStrategyInput) {
   return rows
 }
 
-export function useStrategies() {
+export function useStrategies(key = 'strategies') {
   const supabase = useSupabaseClient<StrategiesDatabase>()
 
   return useAsyncData<StrategyWithAccounts[]>(
-    'strategies',
+    key,
     async () => {
       const [
         { data: strategyData, error: strategyError },
