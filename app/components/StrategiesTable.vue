@@ -29,6 +29,11 @@ watch(() => props.data, () => {
   now.value = Date.now()
 })
 
+// The state outlives the page, so coming back to it has to renew the time too.
+onMounted(() => {
+  now.value = Date.now()
+})
+
 interface AccountGroup {
   account: AccountRef
   assets: (string | null)[]
