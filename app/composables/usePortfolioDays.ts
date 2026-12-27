@@ -17,7 +17,8 @@ interface PortfolioDatabase {
 const PortfolioDaysSchema = z.array(z.object({
   day: z.string().min(1),
   nav: z.number(),
-  pnl: z.number().nullable()
+  pnl: z.number().nullable(),
+  snapshot_ts: z.string().min(1)
 }))
 
 /** All accounts by UTC day, as far back as the longest chart range. */

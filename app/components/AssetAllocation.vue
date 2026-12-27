@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { uniqueSortedConnectors, type AccountBalance } from '~/types/accounts'
+import { missingAccounts, uniqueSortedConnectors, type AccountBalance } from '~/types/accounts'
 
 const props = defineProps<{
   balances: AccountBalance[]
@@ -12,8 +12,8 @@ const connectorOptions = computed(() => uniqueSortedConnectors(props.balances.ma
 
 const accounts = computed(() => props.balances.filter(account => matchesFilter(selectedConnectors.value, account.connector)))
 
-// Failed in the latest run: NAV counts them at their last known total, but there are no assets to show.
-const missing = computed(() => accounts.value.filter(account => account.snapshot_ts && account.total === null).length)
+// NAV counts them at their last known total, but there are no assets to show.
+const missing = computed(() => missingAccounts(accounts.value).length)
 
 // The largest assets, then the rest as one row that opens to list them too.
 const rows = computed(() => {
@@ -49,7 +49,7 @@ const rows = computed(() => {
           <span
             v-if="missing"
             class="ml-2 font-normal text-stale"
-          >Missing accounts: {{ missing }}</span>
+          >Missing account data: {{ missing }}</span>
         </p>
         <AppFilterSelect
           v-model="selectedConnectors"
@@ -66,20 +66,9 @@ const rows = computed(() => {
         :key="row.asset"
         class="relative grid grid-cols-[5.5rem_minmax(0,1fr)_4rem_5rem] items-center gap-3"
       >
-        <!-- The overlay makes the whole row clickable. -->
-        <button
-          v-if="i === maxAssets"
-          type="button"
-          class="flex items-center gap-1 text-highlighted after:absolute after:inset-x-0 after:-inset-y-1"
-          :aria-expanded="showAll"
-          @click="showAll = !showAll"
-        >
+        <AppRowToggle v-if="i === maxAssets" v-model="showAll">
           {{ row.asset }}
-          <UIcon
-            :name="showAll ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
-            class="size-3.5 shrink-0 text-muted"
-          />
-        </button>
+        </AppRowToggle>
         <span
           v-else
           class="text-highlighted"

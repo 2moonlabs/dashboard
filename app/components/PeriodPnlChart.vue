@@ -4,8 +4,6 @@ import { chartRanges, dayTick, periodPnl, type PortfolioDay } from '~/types/port
 
 const props = defineProps<{
   days: PortfolioDay[]
-  // When the PnL of the running day was taken.
-  snapshotTs: string | null
 }>()
 const rangeDays = ref(180)
 
@@ -22,7 +20,7 @@ const chartModeOptions: { label: string, value: ChartMode }[] = [
 const monthly = computed(() => chartMode.value === 'monthly')
 
 const dayShare = ({ day }: PortfolioDay) =>
-  Math.min(Math.max((Date.parse(props.snapshotTs ?? '') - Date.parse(day)) / (24 * 60 * 60 * 1000), 0), 1)
+  Math.min(Math.max((Date.parse(props.days.at(-1)!.snapshot_ts) - Date.parse(day)) / (24 * 60 * 60 * 1000), 0), 1)
 
 const bars = computed<Bar[]>(() => {
   if (!monthly.value) {

@@ -2,21 +2,16 @@
 import { periodPnl } from '~/types/portfolio'
 import type { ReturnUnit } from '~/utils/number'
 
-const [portfolio, accounts] = await Promise.all([
+const sources = await Promise.all([
   usePortfolioDays(),
-  useLatestAccountBalances()
+  useLatestAccountBalances(),
+  useStrategies()
 ])
 
-const days = portfolio.data
-const balances = computed(() => accounts.data.value.balances)
-const loading = computed(() => portfolio.status.value === 'pending' || accounts.status.value === 'pending')
-const fetchError = computed(() => portfolio.error.value || accounts.error.value)
-
-const snapshotTs = computed(() => accounts.data.value.snapshotTs)
-const snapshotLabel = computed(() => {
-  if (!snapshotTs.value) return 'No snapshot'
-  return `Snapshot ${new Date(snapshotTs.value).toISOString().slice(0, 19).replace('T', ' ')} UTC`
-})
+const [{ data: days }, { data: accounts }, { data: allStrategies }] = sources
+const strategies = computed(() => allStrategies.value.filter(({ active }) => active))
+const loading = computed(() => sources.some(({ status }) => status.value === 'pending'))
+const fetchError = computed(() => sources.map(({ error }) => error.value).find(Boolean))
 
 function pnlCard(label: string, period: string, unit: ReturnUnit) {
   const pnl = periodPnl(days.value, period)
@@ -31,16 +26,18 @@ const cards = computed(() => {
   const today = days.value.at(-1)
   if (!today) return []
 
+  const snapshot = `Snapshot ${new Date(today.snapshot_ts).toISOString().slice(0, 19).replace('T', ' ')} UTC`
+
   return [
     pnlCard('Today', today.day, 'bp'),
     pnlCard('This month', today.day.slice(0, 7), '%'),
     pnlCard('This year', today.day.slice(0, 4), '%'),
-    { label: 'NAV', value: signedAmount(today.nav).text, valueClass: 'text-highlighted', ratio: null, note: snapshotLabel.value }
+    { label: 'NAV', value: signedAmount(today.nav).text, valueClass: 'text-highlighted', ratio: null, note: snapshot }
   ]
 })
 
 async function refreshPageData() {
-  await Promise.all([portfolio.refresh(), accounts.refresh()])
+  await Promise.all(sources.map(({ refresh }) => refresh()))
 }
 </script>
 
@@ -89,13 +86,20 @@ async function refreshPageData() {
             </UCard>
           </div>
 
+          <OverviewAlerts :accounts="accounts" :strategies="strategies" />
+
           <PortfolioNavChart :days="days" />
-          <PeriodPnlChart :days="days" :snapshot-ts="snapshotTs" />
+          <PeriodPnlChart :days="days" />
+          <StrategyContribution
+            v-if="strategies.length"
+            :days="days"
+            :strategies="strategies"
+          />
         </template>
 
         <AssetAllocation
-          v-if="balances.length"
-          :balances="balances"
+          v-if="accounts.balances.length"
+          :balances="accounts.balances"
         />
       </div>
     </template>

@@ -169,8 +169,12 @@ const StrategyRowSchema = z.object({
   id: StrictInteger,
   strategy_name: z.string().min(1),
   tags: z.array(z.string()),
-  active: z.boolean()
-})
+  active: z.boolean(),
+  strategy_snapshots: z.array(z.object({ snapshot_ts: z.string().min(1) }))
+}).transform(({ strategy_snapshots, ...strategy }) => ({
+  ...strategy,
+  first_snapshot_ts: strategy_snapshots[0]?.snapshot_ts ?? null
+}))
 
 const StrategyRowsSchema = z.array(StrategyRowSchema)
 
@@ -324,28 +328,6 @@ function compareStrategyAccounts(a: StrategyAccount, b: StrategyAccount) {
   return compareAccounts(a, b)
     || (a.asset ?? '').localeCompare(b.asset ?? '')
     || a.id - b.id
-}
-
-function utcStartOfDay(date: Date) {
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()))
-}
-
-// Weeks start on Monday; Date.UTC rolls a negative day back into the prior month.
-function utcStartOfWeek(date: Date) {
-  const daysSinceMonday = (date.getUTCDay() + 6) % 7
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() - daysSinceMonday))
-}
-
-function utcStartOfMonth(date: Date) {
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1))
-}
-
-function utcStartOfQuarter(date: Date) {
-  return new Date(Date.UTC(date.getUTCFullYear(), Math.floor(date.getUTCMonth() / 3) * 3, 1))
-}
-
-function utcStartOfYear(date: Date) {
-  return new Date(Date.UTC(date.getUTCFullYear(), 0, 1))
 }
 
 function normalizeAsset(asset: string) {
@@ -742,7 +724,9 @@ export function useStrategies() {
       ] = await Promise.all([
         supabase
           .from('strategies')
-          .select('id, strategy_name, tags, active'),
+          .select('id, strategy_name, tags, active, strategy_snapshots(snapshot_ts)')
+          .order('snapshot_ts', { referencedTable: 'strategy_snapshots', ascending: true })
+          .limit(1, { referencedTable: 'strategy_snapshots' }),
         supabase
           .from('strategy_accounts')
           .select('id, strategy_id, connector, account_user, account_name, account_type, asset'),

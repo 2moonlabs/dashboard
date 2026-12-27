@@ -5,6 +5,8 @@ export interface PortfolioDay {
   nav: number
   // Net of deposits and withdrawals, or null when one of them could not be priced.
   pnl: number | null
+  // The snapshot the day ends at: for today, the latest one.
+  snapshot_ts: string
 }
 
 // What the charts offer, in days. The page loads the longest once.

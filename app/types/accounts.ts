@@ -108,6 +108,11 @@ export function compareAccountVolumes(a: AccountVolume, b: AccountVolume) {
     || a.account_name.localeCompare(b.account_name)
 }
 
+/** Accounts the latest run could not read. */
+export function missingAccounts(balances: AccountBalance[]) {
+  return balances.filter(account => account.snapshot_ts && account.total === null)
+}
+
 export function accountRefKey(ref: AccountRef) {
   return JSON.stringify([ref.connector, ref.account_user, ref.account_name, ref.account_type])
 }

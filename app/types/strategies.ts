@@ -45,6 +45,7 @@ export interface StrategySnapshot {
 }
 
 export interface StrategyWithAccounts extends Strategy {
+  first_snapshot_ts: string | null
   accounts: StrategyAccount[]
   servers: StrategyServer[]
   snapshot: StrategySnapshot | null
