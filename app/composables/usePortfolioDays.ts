@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { chartRanges, type PortfolioDay } from '~/types/portfolio'
+import type { PortfolioDay } from '~/types/portfolio'
 
 interface PortfolioDatabase {
   public: {
@@ -21,25 +21,18 @@ const PortfolioDaysSchema = z.array(z.object({
   snapshot_ts: z.string().min(1)
 }))
 
-/** All accounts by UTC day, as far back as the longest chart range. */
+/** All accounts by UTC day, since the first snapshot. */
 export function usePortfolioDays() {
   const supabase = useSupabaseClient<PortfolioDatabase>()
 
   return useAsyncData<PortfolioDay[]>(
     'portfolio-days',
-    async () => {
-      const since = new Date()
-      since.setUTCDate(since.getUTCDate() - Math.max(...chartRanges.map(({ value }) => value)))
-
-      // Aggregated in the database: the raw snapshots run to thousands of rows a day.
-      const { data, error } = await supabase.rpc('portfolio_daily', {
-        p_since: since.toISOString().slice(0, 10)
-      })
-
-      if (error) throw error
-
-      return PortfolioDaysSchema.parse(data)
-    },
+    // Aggregated in the database: the raw snapshots run to thousands of rows a day.
+    // The first snapshot is from May 2026; the empty days before it are left out there.
+    () => fetchAllRows(PortfolioDaysSchema, (from, to) => supabase
+      .rpc('portfolio_daily', { p_since: '2026-01-01' })
+      .order('day')
+      .range(from, to)),
     { default: () => [] }
   )
 }

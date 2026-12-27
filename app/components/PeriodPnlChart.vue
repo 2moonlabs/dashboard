@@ -27,7 +27,7 @@ const bars = computed<Bar[]>(() => {
     return props.days.slice(-rangeDays.value).map(day => ({ day: day.day, pnl: periodPnl([day]), share: dayShare(day) }))
   }
 
-  // Calendar months: the ranges come to 3, 6, 12 and 24 of them.
+  // Calendar months: the ranges come to 3, 6, 12, 24 or all of them.
   const months = [...new Set(props.days.map(({ day }) => day.slice(0, 7)))]
   return months.slice(-Math.round(rangeDays.value / 30)).map((month) => {
     const days = props.days.filter(({ day }) => day.startsWith(month))

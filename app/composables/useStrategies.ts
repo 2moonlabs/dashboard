@@ -294,7 +294,7 @@ type ParsedStrategySnapshotRow = z.output<typeof StrategySnapshotRowSchema>
 type StrategyBaseline = z.output<typeof StrategyBaselineSchema>
 type ParsedAccountTransferRow = z.output<typeof AccountTransferRowSchema>
 type ParsedAccountSnapshotAssetQuoteRow = z.output<typeof AccountSnapshotAssetQuoteRowSchema>
-type PeriodKey = 'today' | 'this_week' | 'this_month' | 'this_quarter' | 'this_year'
+type PeriodKey = 'today' | 'this_week' | 'this_month' | 'this_quarter' | 'this_year' | 'all_time'
 type StrategyAccountMembership = {
   allAssets: boolean
   assets: Set<string>
@@ -315,7 +315,6 @@ type QuoteLookupGroup = {
 }
 
 const STABLE_ASSETS = new Set(['USD', 'USDT', 'USDC', 'DAI'])
-const QUERY_PAGE_SIZE = 1000
 const QUOTE_LOOKUP_GROUP_CONCURRENCY = 4
 
 function compareStrategies(a: Strategy, b: Strategy) {
@@ -332,25 +331,6 @@ function compareStrategyAccounts(a: StrategyAccount, b: StrategyAccount) {
 
 function normalizeAsset(asset: string) {
   return asset.trim().toUpperCase()
-}
-
-// Supabase silently caps a response at 1000 rows by default, whatever limit is
-// asked for, so open-ended reads go page by page. The query needs a unique order.
-async function fetchAllRows<T>(
-  rowsSchema: z.ZodType<T[]>,
-  fetchPage: (from: number, to: number) => PromiseLike<{ data: unknown, error: unknown }>
-) {
-  const rows: T[] = []
-
-  for (let from = 0; ; from += QUERY_PAGE_SIZE) {
-    const { data, error } = await fetchPage(from, from + QUERY_PAGE_SIZE - 1)
-    if (error) throw error
-
-    const pageRows = rowsSchema.parse(data ?? [])
-    rows.push(...pageRows)
-
-    if (pageRows.length < QUERY_PAGE_SIZE) return rows
-  }
 }
 
 function buildStrategyMembership(accounts: StrategyAccount[]) {
@@ -428,7 +408,7 @@ async function mapInConcurrentChunks<T, R>(
 
 function buildQuoteLookupGroups(
   transfers: ParsedAccountTransferRow[],
-  strategyIds: number[],
+  baselines: Map<number, StrategyBaseline>,
   membership: Map<number, Map<string, StrategyAccountMembership>>
 ) {
   const groups = new Map<string, {
@@ -448,7 +428,9 @@ function buildQuoteLookupGroups(
     for (const side of ['from', 'to'] as const) {
       const account = transferSideAccount(transfer, side)
       if (!account) continue
-      if (!strategyIds.some(strategyId => strategyMatchesTransferSide(membership, strategyId, account, asset))) continue
+      // Up to the first baseline of a strategy, transfers are already part of it.
+      if (![...baselines].some(([strategyId, { snapshot_ts }]) => transferTs > Date.parse(snapshot_ts)
+        && strategyMatchesTransferSide(membership, strategyId, account, asset))) continue
 
       const key = quoteKey(account, asset)
       const group = groups.get(key)
@@ -593,7 +575,8 @@ function buildTransferFlows(
     this_week: new Map(),
     this_month: new Map(),
     this_quarter: new Map(),
-    this_year: new Map()
+    this_year: new Map(),
+    all_time: new Map()
   }
 
   if (!Number.isFinite(latestTs)) return flows
@@ -660,6 +643,7 @@ function buildSnapshot(
     this_month: periodPnl(row, baselinesByPeriod.this_month, transferFlows.this_month),
     this_quarter: periodPnl(row, baselinesByPeriod.this_quarter, transferFlows.this_quarter),
     this_year: periodPnl(row, baselinesByPeriod.this_year, transferFlows.this_year),
+    all_time: periodPnl(row, baselinesByPeriod.all_time, transferFlows.all_time),
     last_order_placed_at: row.last_order_placed_at,
     last_trade_filled_at: row.last_trade_filled_at
   }
@@ -787,13 +771,6 @@ export function useStrategies() {
       const monthStart = utcStartOfMonth(latestDate)
       const quarterStart = utcStartOfQuarter(latestDate)
       const yearStart = utcStartOfYear(latestDate)
-      const transferStart = new Date(Math.min(
-        todayStart.getTime(),
-        weekStart.getTime(),
-        monthStart.getTime(),
-        quarterStart.getTime(),
-        yearStart.getTime()
-      ))
       const strategyIds = strategies.map(strategy => strategy.id)
 
       // The embedded limit applies per strategy, so each one gets its own first
@@ -822,7 +799,8 @@ export function useStrategies() {
         weekBaselines,
         monthBaselines,
         quarterBaselines,
-        yearBaselines
+        yearBaselines,
+        allTimeBaselines
       ] = await Promise.all([
         supabase
           .from('strategy_snapshots')
@@ -833,7 +811,8 @@ export function useStrategies() {
         fetchBaselines(weekStart),
         fetchBaselines(monthStart),
         fetchBaselines(quarterStart),
-        fetchBaselines(yearStart)
+        fetchBaselines(yearStart),
+        fetchBaselines(new Date(0))
       ])
 
       if (latestSnapshotError) throw latestSnapshotError
@@ -853,20 +832,20 @@ export function useStrategies() {
         this_week: weekBaselines,
         this_month: monthBaselines,
         this_quarter: quarterBaselines,
-        this_year: yearBaselines
+        this_year: yearBaselines,
+        all_time: allTimeBaselines
       }
 
       const transfers = await fetchAllRows(AccountTransferRowsSchema, (from, to) => supabase
         .from('account_transfers')
         .select('id, ts, transfer_type, from_connector, from_account_user, from_account_name, from_account_type, to_connector, to_account_user, to_account_name, to_account_type, asset, amount')
-        .gt('ts', transferStart.toISOString())
         .lte('ts', latestSnapshot.snapshot_ts)
         .order('ts', { ascending: true })
         .order('id', { ascending: true })
         .range(from, to))
 
       const strategyMembership = buildStrategyMembership(accounts)
-      const quoteLookupGroups = buildQuoteLookupGroups(transfers, strategyIds, strategyMembership)
+      const quoteLookupGroups = buildQuoteLookupGroups(transfers, allTimeBaselines, strategyMembership)
       const quoteColumns = 'snapshot_ts, connector, account_user, account_name, account_type, asset, quote'
       const quoteRowsByGroup = await mapInConcurrentChunks(
         quoteLookupGroups,

@@ -7,7 +7,7 @@ const props = defineProps<{
   strategies: StrategyWithAccounts[]
 }>()
 
-type Period = 'today' | 'this_week' | 'this_month' | 'this_year'
+type Period = 'today' | 'this_week' | 'this_month' | 'this_year' | 'all_time'
 type Row = { name: string, id: number | null, value: number | null }
 
 const maxRows = 10
@@ -17,7 +17,8 @@ const periods: { label: string, value: Period, start: (latest: Date) => Date }[]
   { label: 'Today', value: 'today', start: utcStartOfDay },
   { label: 'This week', value: 'this_week', start: utcStartOfWeek },
   { label: 'This month', value: 'this_month', start: utcStartOfMonth },
-  { label: 'This year', value: 'this_year', start: utcStartOfYear }
+  { label: 'This year', value: 'this_year', start: utcStartOfYear },
+  { label: 'All time', value: 'all_time', start: () => new Date(0) }
 ]
 
 // All accounts, over the same days as the strategies: up to the latest snapshot.

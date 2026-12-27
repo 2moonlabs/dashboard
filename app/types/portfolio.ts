@@ -9,12 +9,13 @@ export interface PortfolioDay {
   snapshot_ts: string
 }
 
-// What the charts offer, in days. The page loads the longest once.
+// What the charts offer, in days. The page loads the whole history once.
 export const chartRanges = [
   { label: '3 months', value: 90 },
   { label: '6 months', value: 180 },
   { label: '1 year', value: 365 },
-  { label: '2 years', value: 730 }
+  { label: '2 years', value: 730 },
+  { label: 'All time', value: Infinity }
 ]
 
 /** Axis label of the day at `index`, with the year once the days span more than one. */

@@ -40,6 +40,7 @@ export interface StrategySnapshot {
   this_month: StrategyPeriodPnl | null
   this_quarter: StrategyPeriodPnl | null
   this_year: StrategyPeriodPnl | null
+  all_time: StrategyPeriodPnl | null
   last_order_placed_at: string | null
   last_trade_filled_at: string | null
 }
