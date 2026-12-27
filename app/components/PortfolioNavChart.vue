@@ -90,13 +90,11 @@ const tooltip = (point: Point) => {
         <VisAxis
           type="x"
           :tick-format="xTick"
-          :grid-line="false"
           :min-max-ticks-only-when-width-is-less="400"
         />
         <VisAxis
           type="y"
           :tick-format="compactAmount"
-          :grid-line="false"
         />
         <VisCrosshair
           :x="x"

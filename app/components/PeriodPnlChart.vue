@@ -101,13 +101,11 @@ const tooltip = ({ day, pnl }: Bar) => {
           type="x"
           :num-ticks="bars.length < 6 ? bars.length - 1 : undefined"
           :tick-format="xTick"
-          :grid-line="false"
           :min-max-ticks-only-when-width-is-less="400"
         />
         <VisAxis
           type="y"
           :tick-format="compactAmount"
-          :grid-line="false"
         />
         <!-- Without the option, the outer halves of the first and last bar show no tooltip. An object, as the hyphenated name is not recognised. -->
         <VisCrosshair
