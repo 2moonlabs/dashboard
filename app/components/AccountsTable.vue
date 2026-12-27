@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { TableColumn } from '@nuxt/ui'
 import type { AccountBalance, AccountSnapshotAsset } from '~/types/accounts'
-import { accountRefKey } from '~/types/accounts'
+import { accountRefKey, accountRefLabel } from '~/types/accounts'
 
 const props = defineProps<{
   data: AccountBalance[]
@@ -84,10 +84,6 @@ function formatBalance(value: number) {
   return balanceFormatter.format(value)
 }
 
-function formatAccount(row: AccountBalance) {
-  return `${row.connector} / ${row.account_user} / ${row.account_name} / ${row.account_type}`
-}
-
 function getAccountStatus(row: AccountBalance): AccountStatus {
   return row.hasActiveStrategy ? 'Active' : 'Idle'
 }
@@ -121,7 +117,7 @@ const columns: TableColumn<AccountBalance>[] = [
   {
     id: 'account',
     header: 'Account',
-    cell: ({ row }) => h('span', { class: 'font-mono text-xs text-highlighted' }, formatAccount(row.original))
+    cell: ({ row }) => h('span', { class: 'font-mono text-xs text-highlighted' }, accountRefLabel(row.original))
   },
   {
     id: 'status',

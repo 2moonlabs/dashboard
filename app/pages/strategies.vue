@@ -5,7 +5,8 @@ import {
   accountRefKey,
   accountRefLabel,
   uniqueSortedConnectors,
-  type Account
+  type Account,
+  type AccountRef
 } from '~/types/accounts'
 import {
   normalizeStrategyAssets,
@@ -247,8 +248,9 @@ function removeAccountBinding(index: number) {
   form.accounts.splice(index, 1)
 }
 
-function addServer(servers: StrategyForm['servers']) {
-  servers.push({ server: '', label: 'main', url: '' })
+// The table names the link after the account type, which the account column leaves out.
+function addServer(servers: StrategyForm['servers'], account?: AccountRef | null) {
+  servers.push({ server: '', label: account?.account_type ?? '', url: '' })
 }
 
 function removeServer(servers: StrategyForm['servers'], index: number) {
@@ -558,7 +560,7 @@ async function onEditSubmit(event: FormSubmitEvent<EditForm>) {
               color="neutral"
               size="sm"
               :disabled="saving"
-              @click="addServer(form.servers)"
+              @click="addServer(form.servers, findAccount(form.accounts[0]?.accountKey))"
             />
           </div>
 
@@ -696,7 +698,7 @@ async function onEditSubmit(event: FormSubmitEvent<EditForm>) {
               color="neutral"
               size="sm"
               :disabled="editSaving"
-              @click="addServer(editForm.servers)"
+              @click="addServer(editForm.servers, selectedStrategy?.accounts[0])"
             />
           </div>
 

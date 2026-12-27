@@ -118,7 +118,7 @@ export function accountRefKey(ref: AccountRef) {
 }
 
 export function accountRefLabel(ref: AccountRef) {
-  return `${ref.connector}.${ref.account_user}.${ref.account_name}.${ref.account_type}`
+  return `${ref.connector} / ${ref.account_user} / ${ref.account_name} / ${ref.account_type}`
 }
 
 export function accountVolumeLabel(ref: Pick<AccountVolume, 'connector' | 'account_user'>) {
@@ -139,7 +139,7 @@ export function transferSideLabel(transfer: AccountTransfer, side: 'from' | 'to'
     return 'External'
   }
 
-  return `${connector}.${accountUser}.${accountName}.${accountType}`
+  return accountRefLabel({ connector, account_user: accountUser, account_name: accountName, account_type: accountType })
 }
 
 export function uniqueSortedConnectors(connectors: string[]) {
