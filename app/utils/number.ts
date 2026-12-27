@@ -1,5 +1,7 @@
 export type ReturnUnit = 'bp' | '%'
 
+const centsFormatter = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
 // Percent periods keep two decimals: at one, a quiet week reads as a wall of 0.0 %.
 const returnUnits: Record<ReturnUnit, { multiplier: number, formatter: Intl.NumberFormat }> = {
   'bp': {
@@ -8,7 +10,7 @@ const returnUnits: Record<ReturnUnit, { multiplier: number, formatter: Intl.Numb
   },
   '%': {
     multiplier: 100,
-    formatter: new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    formatter: centsFormatter
   }
 }
 
@@ -36,6 +38,11 @@ const missing = { sign: 0, text: '-' }
 /** Whole dollars: portfolio amounts are large enough for cents to be noise. */
 export function signedAmount(value: number | null | undefined) {
   return value === null || value === undefined ? missing : signedNumber(value, wholeFormatter)
+}
+
+/** With cents: the PnL of a single strategy can stay below a dollar. */
+export function signedCents(value: number | null | undefined) {
+  return value === null || value === undefined ? missing : signedNumber(value, centsFormatter)
 }
 
 export function signedReturn(ratio: number | null | undefined, unit: ReturnUnit) {

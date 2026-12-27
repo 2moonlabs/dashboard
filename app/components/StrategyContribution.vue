@@ -1,25 +1,18 @@
 <script setup lang="ts">
 import { periodPnl, type PortfolioDay } from '~/types/portfolio'
-import type { StrategyWithAccounts } from '~/types/strategies'
+import { strategyPeriods, type StrategyPeriod, type StrategyWithAccounts } from '~/types/strategies'
 
 const props = defineProps<{
   days: PortfolioDay[]
   strategies: StrategyWithAccounts[]
 }>()
 
-type Period = 'today' | 'this_week' | 'this_month' | 'this_year' | 'all_time'
 type Row = { name: string, id: number | null, value: number | null }
 
 const maxRows = 10
 const showAll = ref(false)
-const period = ref<Period>('this_month')
-const periods: { label: string, value: Period, start: (latest: Date) => Date }[] = [
-  { label: 'Today', value: 'today', start: utcStartOfDay },
-  { label: 'This week', value: 'this_week', start: utcStartOfWeek },
-  { label: 'This month', value: 'this_month', start: utcStartOfMonth },
-  { label: 'This year', value: 'this_year', start: utcStartOfYear },
-  { label: 'All time', value: 'all_time', start: () => new Date(0) }
-]
+const period = ref<StrategyPeriod>('this_month')
+const periods = strategyPeriods.filter(({ value }) => value !== 'this_quarter')
 
 // All accounts, over the same days as the strategies: up to the latest snapshot.
 const total = computed(() => {

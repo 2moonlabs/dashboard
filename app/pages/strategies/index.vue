@@ -13,6 +13,7 @@ import {
   normalizeStrategyTags,
   strategyAccountAssetKey,
   type NewStrategyInput,
+  type StrategyPeriod,
   type StrategyWithAccounts,
   type UpdateStrategyInput
 } from '~/types/strategies'
@@ -22,13 +23,18 @@ const strategyModalOpen = ref(false)
 const editModalOpen = ref(false)
 const saving = ref(false)
 const editSaving = ref(false)
-const includeInactiveStrategies = ref(false)
-const includeThisQuarter = ref(false)
-const includeThisYear = ref(false)
-const selectedConnectors = ref<string[]>([])
-const selectedUsers = ref<string[]>([])
-const selectedTags = ref<string[]>([])
 const selectedStrategy = ref<StrategyWithAccounts | null>(null)
+// These outlive the page, for the way back from a strategy.
+const includeInactiveStrategies = useState('strategies-inactive', () => false)
+const includeThisQuarter = useState('strategies-quarter', () => false)
+const includeThisYear = useState('strategies-year', () => false)
+const selectedConnectors = useState<string[]>('strategies-connectors', () => [])
+const selectedUsers = useState<string[]>('strategies-users', () => [])
+const selectedTags = useState<string[]>('strategies-tags', () => [])
+// The returns need the daily totals as far back as the longest period shown.
+const longestPeriod = computed<StrategyPeriod>(() =>
+  includeThisYear.value ? 'this_year' : includeThisQuarter.value ? 'this_quarter' : 'this_month'
+)
 
 const {
   data: accounts,
@@ -41,7 +47,7 @@ const {
   status: strategiesStatus,
   error: strategiesError,
   refresh: refreshStrategies
-} = await useStrategies()
+} = await useStrategies('strategies', longestPeriod)
 
 const insertStrategy = useInsertStrategy()
 const updateStrategy = useUpdateStrategy()

@@ -4,13 +4,14 @@ import type {
   NewStrategyServerInput,
   Strategy,
   StrategyAccount,
-  StrategyPeriodPnl,
+  StrategyPeriod,
   StrategyServer,
   StrategySnapshot,
+  StrategyTransfer,
   StrategyWithAccounts,
   UpdateStrategyInput
 } from '~/types/strategies'
-import { normalizeStrategyAssets, normalizeStrategyTags, strategyAccountAssetKey } from '~/types/strategies'
+import { normalizeStrategyAssets, normalizeStrategyTags, pnlBetween, strategyAccountAssetKey, strategyPeriods } from '~/types/strategies'
 import { TRANSFER_TYPES, accountRefKey, compareAccounts, type AccountRef } from '~/types/accounts'
 
 type StrategyRow = {
@@ -294,7 +295,6 @@ type ParsedStrategySnapshotRow = z.output<typeof StrategySnapshotRowSchema>
 type StrategyBaseline = z.output<typeof StrategyBaselineSchema>
 type ParsedAccountTransferRow = z.output<typeof AccountTransferRowSchema>
 type ParsedAccountSnapshotAssetQuoteRow = z.output<typeof AccountSnapshotAssetQuoteRowSchema>
-type PeriodKey = 'today' | 'this_week' | 'this_month' | 'this_quarter' | 'this_year' | 'all_time'
 type StrategyAccountMembership = {
   allAssets: boolean
   assets: Set<string>
@@ -302,10 +302,6 @@ type StrategyAccountMembership = {
 type QuotePoint = {
   ts: number
   quote: number
-}
-type TransferFlow = {
-  net: number
-  weighted: number
 }
 type QuoteLookupGroup = {
   account: AccountRef
@@ -546,104 +542,42 @@ function transferFlowForStrategy(
   return value === null ? null : -value
 }
 
-function addTransferFlow(flows: Map<number, TransferFlow | null>, strategyId: number, value: number | null, weight: number) {
-  const flow = flows.get(strategyId)
-  if (flow === null) return
-
-  if (value === null) {
-    flows.set(strategyId, null)
-    return
-  }
-
-  flows.set(strategyId, {
-    net: (flow?.net ?? 0) + value,
-    weighted: (flow?.weighted ?? 0) + value * weight
-  })
-}
-
-function buildTransferFlows(
+function buildStrategyTransfers(
   transfers: ParsedAccountTransferRow[],
-  strategyIds: number[],
+  strategyId: number,
   membership: Map<number, Map<string, StrategyAccountMembership>>,
-  quotePoints: Map<string, QuotePoint[]>,
-  baselinesByPeriod: Record<PeriodKey, Map<number, StrategyBaseline>>,
-  latestSnapshotTs: string
-) {
-  const latestTs = new Date(latestSnapshotTs).getTime()
-  const flows: Record<PeriodKey, Map<number, TransferFlow | null>> = {
-    today: new Map(),
-    this_week: new Map(),
-    this_month: new Map(),
-    this_quarter: new Map(),
-    this_year: new Map(),
-    all_time: new Map()
-  }
-
-  if (!Number.isFinite(latestTs)) return flows
-
-  for (const transfer of transfers) {
-    const transferTs = new Date(transfer.ts).getTime()
-    if (!Number.isFinite(transferTs) || transferTs > latestTs) continue
-
-    for (const strategyId of strategyIds) {
-      const value = transferFlowForStrategy(transfer, strategyId, membership, quotePoints)
-      if (value === 0) continue
-
-      for (const period of Object.keys(flows) as PeriodKey[]) {
-        const baseline = baselinesByPeriod[period].get(strategyId)
-        if (!baseline) continue
-
-        const baselineTs = new Date(baseline.snapshot_ts).getTime()
-        if (!Number.isFinite(baselineTs) || transferTs <= baselineTs) continue
-
-        // Weight by the share of the period the flow was invested. transferTs
-        // sits in (baselineTs, latestTs], so the span is never zero.
-        addTransferFlow(flows[period], strategyId, value, (latestTs - transferTs) / (latestTs - baselineTs))
-      }
-    }
-  }
-
-  return flows
-}
-
-function periodPnl(
-  row: ParsedStrategySnapshotRow,
-  baselines: Map<number, StrategyBaseline>,
-  transferFlows: Map<number, TransferFlow | null>
-): StrategyPeriodPnl | null {
-  const baseline = baselines.get(row.strategy_id)
-  if (!baseline) return null
-
-  // Guard explicitly: arithmetic would silently coerce a null total into a zero.
-  if (row.total === null) return null
-
-  // null marks a transfer that could not be priced; no entry means no transfers.
-  const flow = transferFlows.get(row.strategy_id)
-  if (flow === null) return null
-
-  const { net, weighted } = flow ?? { net: 0, weighted: 0 }
-
-  return {
-    value: row.total - baseline.total - net,
-    basis: baseline.total + weighted,
-    span: new Date(row.snapshot_ts).getTime() - new Date(baseline.snapshot_ts).getTime()
-  }
+  quotePoints: Map<string, QuotePoint[]>
+): StrategyTransfer[] {
+  return transfers.flatMap((transfer) => {
+    const value = transferFlowForStrategy(transfer, strategyId, membership, quotePoints)
+    return value === 0 ? [] : [{ ts: transfer.ts, value }]
+  })
 }
 
 function buildSnapshot(
   row: ParsedStrategySnapshotRow,
-  baselinesByPeriod: Record<PeriodKey, Map<number, StrategyBaseline>>,
-  transferFlows: Record<PeriodKey, Map<number, TransferFlow | null>>
+  baselinesByPeriod: Record<StrategyPeriod, Map<number, StrategyBaseline>>,
+  transfers: StrategyTransfer[]
 ): StrategySnapshot {
+  const { snapshot_ts, total } = row
+  const periodPnl = (period: StrategyPeriod) => {
+    const open = baselinesByPeriod[period].get(row.strategy_id)
+    // Guard explicitly: arithmetic would silently coerce a null total into a zero.
+    if (!open || total === null) return null
+
+    const pnl = pnlBetween(open, { snapshot_ts, total }, transfers)
+    return pnl && { value: pnl.value, open }
+  }
+
   return {
-    snapshot_ts: row.snapshot_ts,
-    total: row.total,
-    today: periodPnl(row, baselinesByPeriod.today, transferFlows.today),
-    this_week: periodPnl(row, baselinesByPeriod.this_week, transferFlows.this_week),
-    this_month: periodPnl(row, baselinesByPeriod.this_month, transferFlows.this_month),
-    this_quarter: periodPnl(row, baselinesByPeriod.this_quarter, transferFlows.this_quarter),
-    this_year: periodPnl(row, baselinesByPeriod.this_year, transferFlows.this_year),
-    all_time: periodPnl(row, baselinesByPeriod.all_time, transferFlows.all_time),
+    snapshot_ts,
+    total,
+    today: periodPnl('today'),
+    this_week: periodPnl('this_week'),
+    this_month: periodPnl('this_month'),
+    this_quarter: periodPnl('this_quarter'),
+    this_year: periodPnl('this_year'),
+    all_time: periodPnl('all_time'),
     last_order_placed_at: row.last_order_placed_at,
     last_trade_filled_at: row.last_trade_filled_at
   }
@@ -694,8 +628,10 @@ function buildStrategyAccountRows(input: NewStrategyInput) {
   return rows
 }
 
-export function useStrategies(key = 'strategies') {
+/** With `closesSince`, each strategy has its daily closes since that period began, or this week if that was earlier. */
+export function useStrategies(key = 'strategies', closesSince?: Ref<StrategyPeriod>) {
   const supabase = useSupabaseClient<StrategiesDatabase>()
+  const fetchCloses = useStrategyCloses()
 
   return useAsyncData<StrategyWithAccounts[]>(
     key,
@@ -761,6 +697,8 @@ export function useStrategies(key = 'strategies') {
           ...strategy,
           accounts: accountsByStrategy.get(strategy.id) ?? [],
           servers: serversByStrategy.get(strategy.id) ?? [],
+          transfers: [],
+          closes: [],
           snapshot: null
         }))
       }
@@ -772,6 +710,7 @@ export function useStrategies(key = 'strategies') {
       const quarterStart = utcStartOfQuarter(latestDate)
       const yearStart = utcStartOfYear(latestDate)
       const strategyIds = strategies.map(strategy => strategy.id)
+      const closesStart = strategyPeriods.find(({ value }) => value === closesSince?.value)?.start
 
       // The embedded limit applies per strategy, so each one gets its own first
       // snapshot of the period, however many rows the others have. Failed collector
@@ -800,7 +739,8 @@ export function useStrategies(key = 'strategies') {
         monthBaselines,
         quarterBaselines,
         yearBaselines,
-        allTimeBaselines
+        allTimeBaselines,
+        closes
       ] = await Promise.all([
         supabase
           .from('strategy_snapshots')
@@ -812,7 +752,8 @@ export function useStrategies(key = 'strategies') {
         fetchBaselines(monthStart),
         fetchBaselines(quarterStart),
         fetchBaselines(yearStart),
-        fetchBaselines(new Date(0))
+        fetchBaselines(new Date(0)),
+        closesStart && fetchCloses(strategyIds, Math.min(+closesStart(latestDate), +weekStart), latestSnapshot.snapshot_ts, '24 hours')
       ])
 
       if (latestSnapshotError) throw latestSnapshotError
@@ -823,6 +764,8 @@ export function useStrategies(key = 'strategies') {
           ...strategy,
           accounts: accountsByStrategy.get(strategy.id) ?? [],
           servers: serversByStrategy.get(strategy.id) ?? [],
+          transfers: [],
+          closes: [],
           snapshot: null
         }))
       }
@@ -893,27 +836,24 @@ export function useStrategies(key = 'strategies') {
         }
       )
 
-      const transferFlows = buildTransferFlows(
-        transfers,
-        strategyIds,
-        strategyMembership,
-        buildQuotePoints(quoteRowsByGroup.flat()),
-        baselinesByPeriod,
-        latestSnapshot.snapshot_ts
-      )
-      const snapshotsByStrategy = new Map(latestSnapshots.map(snapshot => [
-        snapshot.strategy_id,
-        buildSnapshot(snapshot, baselinesByPeriod, transferFlows)
-      ]))
+      const quotePoints = buildQuotePoints(quoteRowsByGroup.flat())
+      const snapshotsByStrategy = new Map(latestSnapshots.map(snapshot => [snapshot.strategy_id, snapshot]))
 
-      return strategies.map(strategy => ({
-        ...strategy,
-        accounts: accountsByStrategy.get(strategy.id) ?? [],
-        servers: serversByStrategy.get(strategy.id) ?? [],
-        snapshot: snapshotsByStrategy.get(strategy.id) ?? null
-      }))
+      return strategies.map((strategy) => {
+        const snapshot = snapshotsByStrategy.get(strategy.id)
+        const strategyTransfers = buildStrategyTransfers(transfers, strategy.id, strategyMembership, quotePoints)
+
+        return {
+          ...strategy,
+          accounts: accountsByStrategy.get(strategy.id) ?? [],
+          servers: serversByStrategy.get(strategy.id) ?? [],
+          transfers: strategyTransfers,
+          closes: closes?.get(strategy.id) ?? [],
+          snapshot: snapshot ? buildSnapshot(snapshot, baselinesByPeriod, strategyTransfers) : null
+        }
+      })
     },
-    { default: () => [] }
+    { default: () => [], watch: closesSince && [closesSince] }
   )
 }
 

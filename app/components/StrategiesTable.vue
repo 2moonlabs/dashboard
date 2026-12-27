@@ -3,7 +3,8 @@ import type { HeaderContext, SortingState } from '@tanstack/table-core'
 import type { TableColumn } from '@nuxt/ui'
 import type { AccountRef } from '~/types/accounts'
 import { accountRefKey, accountRefLabel } from '~/types/accounts'
-import type { StrategyAccount, StrategyPeriodPnl, StrategyServer, StrategyWithAccounts } from '~/types/strategies'
+import type { StrategyAccount, StrategyPeriod, StrategyServer, StrategyWithAccounts } from '~/types/strategies'
+import { strategiesPnl } from '~/types/strategies'
 import type { ReturnUnit } from '~/utils/number'
 
 const props = defineProps<{
@@ -18,7 +19,7 @@ const emit = defineEmits<{
 }>()
 
 const now = useState('strategy-table-now', () => Date.now())
-const sorting = ref<SortingState>([{ id: 'strategy_name', desc: false }])
+const sorting = useState<SortingState>('strategies-sorting', () => [{ id: 'strategy_name', desc: false }])
 const sortingOptions = {
   enableMultiSort: false,
   enableSortingRemoval: false,
@@ -49,12 +50,6 @@ const navFormatter = new Intl.NumberFormat('en-US', {
   maximumFractionDigits: 0
 })
 
-// Fixed decimals so the right-aligned amounts line up on the decimal point.
-const pnlValueFormatter = new Intl.NumberFormat('en-US', {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2
-})
-
 function placeholder() {
   return h('span', { class: 'text-muted' }, '-')
 }
@@ -73,43 +68,30 @@ function sumTotal() {
   return sum
 }
 
-// PnL and capital base are summed over the same strategies, so the footer ratio
-// is the Modified Dietz return of that combined cohort. The cohort's period opens
-// at its earliest baseline, so a strategy that started later has its base scaled
-// to the share of the period it ran. A strategy missing this period (a transfer
-// that could not be priced, say) contributes to neither side.
-function sumPeriod(key: 'today' | 'this_week' | 'this_month' | 'this_quarter' | 'this_year'): StrategyPeriodPnl | null {
-  const pnls = props.data.flatMap(strategy => strategy.snapshot?.[key] ?? [])
-  if (!pnls.length) return null
+type PeriodPnls = Record<Exclude<StrategyPeriod, 'all_time'>, ReturnType<typeof strategiesPnl>>
 
-  // Zero while the period's first snapshot is still the latest one.
-  const span = Math.max(...pnls.map(pnl => pnl.span))
-
+function periodPnls(strategies: StrategyWithAccounts[]): PeriodPnls {
   return {
-    value: pnls.reduce((sum, pnl) => sum + pnl.value, 0),
-    basis: pnls.reduce((sum, pnl) => sum + pnl.basis * (span ? pnl.span / span : 1), 0),
-    span
+    today: strategiesPnl(strategies, 'today'),
+    this_week: strategiesPnl(strategies, 'this_week'),
+    this_month: strategiesPnl(strategies, 'this_month'),
+    this_quarter: strategiesPnl(strategies, 'this_quarter'),
+    this_year: strategiesPnl(strategies, 'this_year')
   }
 }
 
-const totals = computed(() => ({
-  total: sumTotal(),
-  today: sumPeriod('today'),
-  thisWeek: sumPeriod('this_week'),
-  thisMonth: sumPeriod('this_month'),
-  thisQuarter: sumPeriod('this_quarter'),
-  thisYear: sumPeriod('this_year')
-}))
+const rowPnls = computed(() => new Map(props.data.map(strategy => [strategy.id, periodPnls([strategy])])))
+const totals = computed(() => ({ total: sumTotal(), ...periodPnls(props.data) }))
 
 // Functional components so the footer reuses the exact cell renderers below;
 // the object is stable, so Vue does not remount them on every render.
 const totalCells = {
   total: () => navCell(totals.value.total),
   today: () => pnlCell(totals.value.today, 'bp'),
-  thisWeek: () => pnlCell(totals.value.thisWeek, '%'),
-  thisMonth: () => pnlCell(totals.value.thisMonth, '%'),
-  thisQuarter: () => pnlCell(totals.value.thisQuarter, '%'),
-  thisYear: () => pnlCell(totals.value.thisYear, '%')
+  thisWeek: () => pnlCell(totals.value.this_week, '%'),
+  thisMonth: () => pnlCell(totals.value.this_month, '%'),
+  thisQuarter: () => pnlCell(totals.value.this_quarter, '%'),
+  thisYear: () => pnlCell(totals.value.this_year, '%')
 }
 
 function sortIcon(direction: false | 'asc' | 'desc') {
@@ -145,32 +127,35 @@ function navCell(value: number | null | undefined) {
   return h('span', { class: 'tabular-nums text-[13px] font-medium text-highlighted' }, signedNumber(value, navFormatter).text)
 }
 
-function relativePnl(pnl: StrategyPeriodPnl) {
-  // A non-positive capital base (early withdrawals exceeding the baseline, or a
-  // corrupt snapshot) has no meaningful ratio, so none is shown.
-  if (pnl.basis <= 0) return null
-
-  return pnl.value / pnl.basis
-}
-
 // Rows sort by the return they show, not the amount under it; a period with
 // no ratio sorts last, like a missing one.
-function sortReturn(pnl: StrategyPeriodPnl | null | undefined) {
-  return (pnl && relativePnl(pnl)) ?? undefined
+function sortReturn({ id }: StrategyWithAccounts, period: keyof PeriodPnls) {
+  return rowPnls.value.get(id)?.[period]?.ratio ?? undefined
 }
 
-function pnlCell(pnl: StrategyPeriodPnl | null | undefined, unit: ReturnUnit) {
+function pnlCell(pnl: PeriodPnls[keyof PeriodPnls] | undefined, unit: ReturnUnit) {
   if (!pnl) return placeholder()
 
-  const ratio = relativePnl(pnl)
-  const shown = ratio === null ? null : signedReturn(ratio, unit)
+  const shown = signedReturn(pnl.ratio, unit)
 
   return h('div', { class: 'flex flex-col items-end gap-0.5' }, [
-    shown === null
+    pnl.ratio === null
       ? placeholder()
       : h('span', { class: `${signClass(shown.sign)} tabular-nums text-[13px] font-medium` }, shown.text),
-    h('span', { class: 'tabular-nums text-[11px] text-muted' }, signedNumber(pnl.value, pnlValueFormatter).text)
+    h('span', { class: 'tabular-nums text-[11px] text-muted' }, signedCents(pnl.value).text)
   ])
+}
+
+// Opens the strategy's page at that period. Like the server links, it gets no hover styling.
+function periodCell({ id }: StrategyWithAccounts, period: keyof PeriodPnls, unit: ReturnUnit) {
+  const pnl = rowPnls.value.get(id)?.[period]
+  if (!pnl) return placeholder()
+
+  return h(
+    resolveComponent('NuxtLink'),
+    { to: `/strategies/${id}?period=${period}`, class: 'block' },
+    () => pnlCell(pnl, unit)
+  )
 }
 
 function ageSeconds(value: string | null | undefined) {
@@ -469,7 +454,7 @@ const allColumns: TableColumn<StrategyWithAccounts>[] = [
   },
   {
     id: 'todayPnl',
-    accessorFn: row => sortReturn(row.snapshot?.today),
+    accessorFn: row => sortReturn(row, 'today'),
     header: sortableHeader('Today', 'right'),
     sortUndefined: 'last',
     meta: {
@@ -478,11 +463,11 @@ const allColumns: TableColumn<StrategyWithAccounts>[] = [
         td: 'text-right'
       }
     },
-    cell: ({ row }) => pnlCell(row.original.snapshot?.today, 'bp')
+    cell: ({ row }) => periodCell(row.original, 'today', 'bp')
   },
   {
     id: 'weekPnl',
-    accessorFn: row => sortReturn(row.snapshot?.this_week),
+    accessorFn: row => sortReturn(row, 'this_week'),
     header: sortableHeader('This week', 'right'),
     sortUndefined: 'last',
     meta: {
@@ -491,11 +476,11 @@ const allColumns: TableColumn<StrategyWithAccounts>[] = [
         td: 'text-right'
       }
     },
-    cell: ({ row }) => pnlCell(row.original.snapshot?.this_week, '%')
+    cell: ({ row }) => periodCell(row.original, 'this_week', '%')
   },
   {
     id: 'monthPnl',
-    accessorFn: row => sortReturn(row.snapshot?.this_month),
+    accessorFn: row => sortReturn(row, 'this_month'),
     header: sortableHeader('This month', 'right'),
     sortUndefined: 'last',
     meta: {
@@ -504,11 +489,11 @@ const allColumns: TableColumn<StrategyWithAccounts>[] = [
         td: 'text-right'
       }
     },
-    cell: ({ row }) => pnlCell(row.original.snapshot?.this_month, '%')
+    cell: ({ row }) => periodCell(row.original, 'this_month', '%')
   },
   {
     id: 'quarterPnl',
-    accessorFn: row => sortReturn(row.snapshot?.this_quarter),
+    accessorFn: row => sortReturn(row, 'this_quarter'),
     header: sortableHeader('This quarter', 'right'),
     sortUndefined: 'last',
     meta: {
@@ -517,11 +502,11 @@ const allColumns: TableColumn<StrategyWithAccounts>[] = [
         td: 'text-right'
       }
     },
-    cell: ({ row }) => pnlCell(row.original.snapshot?.this_quarter, '%')
+    cell: ({ row }) => periodCell(row.original, 'this_quarter', '%')
   },
   {
     id: 'yearPnl',
-    accessorFn: row => sortReturn(row.snapshot?.this_year),
+    accessorFn: row => sortReturn(row, 'this_year'),
     header: sortableHeader('This year', 'right'),
     sortUndefined: 'last',
     meta: {
@@ -530,7 +515,7 @@ const allColumns: TableColumn<StrategyWithAccounts>[] = [
         td: 'text-right'
       }
     },
-    cell: ({ row }) => pnlCell(row.original.snapshot?.this_year, '%')
+    cell: ({ row }) => periodCell(row.original, 'this_year', '%')
   },
   {
     id: 'total',
