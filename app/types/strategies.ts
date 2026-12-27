@@ -30,7 +30,7 @@ export interface StrategyTransfer {
   value: number | null
 }
 
-export interface StrategyClose {
+export interface StrategyPoint {
   snapshot_ts: string
   total: number
 }
@@ -49,7 +49,7 @@ export const strategyPeriods: { label: string, value: StrategyPeriod, start: (la
 export interface StrategyPeriodPnl {
   value: number
   // The first total of the period, which the PnL counts from.
-  open: StrategyClose
+  open: StrategyPoint
 }
 
 export interface StrategySnapshot {
@@ -71,7 +71,7 @@ export interface StrategyWithAccounts extends Strategy {
   servers: StrategyServer[]
   transfers: StrategyTransfer[]
   // The first total since the period asked for, then the last one of every day.
-  closes: StrategyClose[]
+  history: StrategyPoint[]
   snapshot: StrategySnapshot | null
 }
 
@@ -105,7 +105,7 @@ export interface UpdateStrategyInput {
  * PnL from one snapshot to a later one, with the average capital in between. Null when a
  * transfer in between has no price.
  */
-export function pnlBetween(open: StrategyClose, close: StrategyClose, transfers: StrategyTransfer[]) {
+export function pnlBetween(open: StrategyPoint, close: StrategyPoint, transfers: StrategyTransfer[]) {
   const closeTs = Date.parse(close.snapshot_ts)
   const span = closeTs - Date.parse(open.snapshot_ts)
   let value = close.total - open.total
@@ -128,12 +128,12 @@ export function pnlBetween(open: StrategyClose, close: StrategyClose, transfers:
 const utcDay = (snapshotTs: string) => new Date(Date.parse(snapshotTs) - 5 * 60 * 1000).toISOString().slice(0, 10)
 
 /**
- * The last close of each `label`, by default of each day, with the PnL since the one before.
- * The first close is only what they start from.
+ * The last point of each `label`, by default of each day, with the PnL since the one before.
+ * The first point is only what they start from.
  */
-export function strategyDays(closes: StrategyClose[], transfers: StrategyTransfer[], label = utcDay) {
-  const byLabel = new Map(closes.slice(1).map(close => [label(close.snapshot_ts), close]))
-  let open = closes[0]!
+export function strategyDays(points: StrategyPoint[], transfers: StrategyTransfer[], label = utcDay) {
+  const byLabel = new Map(points.slice(1).map(point => [label(point.snapshot_ts), point]))
+  let open = points[0]!
 
   return [...byLabel].map(([day, close]) => {
     const pnl = pnlBetween(open, close, transfers)
@@ -151,20 +151,20 @@ export function strategyDays(closes: StrategyClose[], transfers: StrategyTransfe
  * The days of several strategies as if they were one. What a strategy starts with later on is
  * paid in then. While it has no snapshots, it keeps its last total, so its capital still counts.
  */
-function combinedDays(strategies: Pick<StrategyWithAccounts, 'closes' | 'transfers'>[]) {
-  const events = strategies.flatMap(({ closes, transfers }, index) => [
+function combinedDays(strategies: Pick<StrategyWithAccounts, 'history' | 'transfers'>[]) {
+  const events = strategies.flatMap(({ history, transfers }, index) => [
     ...transfers.map(({ ts, value }) => ({ index, ts, moved: value, total: null })),
-    ...closes.map(({ snapshot_ts, total }) => ({ index, ts: snapshot_ts, moved: null, total }))
+    ...history.map(({ snapshot_ts, total }) => ({ index, ts: snapshot_ts, moved: null, total }))
   ].map(event => ({ ...event, time: Date.parse(event.ts) }))).sort((a, b) => a.time - b.time)
   const totals: number[] = []
-  const closes = new Map<number, StrategyClose>()
+  const points = new Map<number, StrategyPoint>()
 
   for (const { index, ts, time, moved, total } of events) {
     totals[index] = total ?? totals[index]! + moved!
-    if (total !== null) closes.set(time, { snapshot_ts: ts, total: totals.reduce((sum, total) => sum + total) })
+    if (total !== null) points.set(time, { snapshot_ts: ts, total: totals.reduce((sum, total) => sum + total) })
   }
 
-  return strategyDays([...closes.values()], strategies.flatMap(({ closes: [open], transfers }) =>
+  return strategyDays([...points.values()], strategies.flatMap(({ history: [open], transfers }) =>
     [{ ts: open!.snapshot_ts, value: open!.total }, ...transfers]
   ))
 }
@@ -172,18 +172,18 @@ function combinedDays(strategies: Pick<StrategyWithAccounts, 'closes' | 'transfe
 /**
  * PnL and return over a period of one strategy, or of several taken together. One without PnL
  * for the period (a transfer that could not be priced, say) is left out. The return is null
- * until the closes reach back that far.
+ * until the history reaches back that far.
  */
 export function strategiesPnl(strategies: StrategyWithAccounts[], period: StrategyPeriod) {
-  const counted = strategies.flatMap(({ snapshot, closes, transfers }) => {
+  const counted = strategies.flatMap(({ snapshot, history, transfers }) => {
     const pnl = snapshot?.[period]
     if (!pnl) return []
 
     const openTime = Date.parse(pnl.open.snapshot_ts)
     return {
       value: pnl.value,
-      loaded: closes.length > 0 && Date.parse(closes[0]!.snapshot_ts) <= openTime,
-      closes: [pnl.open, ...closes.filter(({ snapshot_ts }) => Date.parse(snapshot_ts) > openTime)],
+      loaded: history.length > 0 && Date.parse(history[0]!.snapshot_ts) <= openTime,
+      history: [pnl.open, ...history.filter(({ snapshot_ts }) => Date.parse(snapshot_ts) > openTime)],
       transfers: transfers.filter(({ ts }) => Date.parse(ts) > openTime)
     }
   })

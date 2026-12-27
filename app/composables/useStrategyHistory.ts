@@ -1,33 +1,33 @@
 import { z } from 'zod'
-import { strategyPeriods, type StrategyClose, type StrategyPeriod, type StrategyWithAccounts } from '~/types/strategies'
+import { strategyPeriods, type StrategyPeriod, type StrategyPoint, type StrategyWithAccounts } from '~/types/strategies'
 
 interface StrategyHistoryDatabase {
   public: {
     Tables: Record<string, never>
     Views: Record<string, never>
     Functions: {
-      strategy_closes: {
+      strategy_history: {
         Args: { p_strategy_ids: number[], p_since: string, p_until: string, p_step: string }
-        Returns: { strategy_id: number, closes: StrategyClose[] }[]
+        Returns: { strategy_id: number, points: StrategyPoint[] }[]
       }
     }
   }
 }
 
-const StrategyClosesSchema = z.array(z.object({
+const StrategyHistorySchema = z.array(z.object({
   strategy_id: z.number(),
-  closes: z.array(z.object({
+  points: z.array(z.object({
     snapshot_ts: z.string().min(1),
     total: z.number()
   }))
 }))
 
 /** Loads the totals of each strategy: the first one in the time span, then the last one of every step. */
-export function useStrategyCloses() {
+export function useFetchStrategyHistory() {
   const supabase = useSupabaseClient<StrategyHistoryDatabase>()
 
   return async (strategyIds: number[], since: number, until: string, step: string) => {
-    const { data, error } = await supabase.rpc('strategy_closes', {
+    const { data, error } = await supabase.rpc('strategy_history', {
       p_strategy_ids: strategyIds,
       p_since: new Date(since).toISOString(),
       p_until: until,
@@ -35,7 +35,7 @@ export function useStrategyCloses() {
     })
     if (error) throw error
 
-    return new Map(StrategyClosesSchema.parse(data ?? []).map(({ strategy_id, closes }) => [strategy_id, closes]))
+    return new Map(StrategyHistorySchema.parse(data ?? []).map(({ strategy_id, points }) => [strategy_id, points]))
   }
 }
 
@@ -51,7 +51,7 @@ const steps = [
  * strategy was loaded with, and so match its figures.
  */
 export function useStrategyHistory(strategy: Ref<StrategyWithAccounts | undefined>, period: Ref<StrategyPeriod>) {
-  const fetchCloses = useStrategyCloses()
+  const fetchHistory = useFetchStrategyHistory()
 
   return useAsyncData(
     'strategy-history',
@@ -64,9 +64,9 @@ export function useStrategyHistory(strategy: Ref<StrategyWithAccounts | undefine
       const since = Math.max(start(latest).getTime(), Date.parse(first_snapshot_ts))
       const days = (latest.getTime() - since) / (24 * 60 * 60 * 1000)
       const { step } = steps.find(step => days <= step.days)!
-      const closes = await fetchCloses([id], since, snapshot.snapshot_ts, step)
+      const histories = await fetchHistory([id], since, snapshot.snapshot_ts, step)
 
-      return { period: value, step, closes: closes.get(id) ?? [], transfers }
+      return { period: value, step, points: histories.get(id) ?? [], transfers }
     },
     { watch: [strategy, period] }
   )

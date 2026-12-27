@@ -48,26 +48,26 @@ const fetchError = computed(() => strategiesError.value || historyError.value)
 const utcTime = (snapshotTs: string) => new Date(snapshotTs).toISOString().slice(0, 19).replace('T', ' ')
 
 const summary = computed(() => {
-  const latest = history.value?.closes.at(-1)
+  const latest = history.value?.points.at(-1)
   const accounts = new Set(strategy.value?.accounts.map(accountRefLabel))
   return [...accounts, latest ? `Snapshot ${utcTime(latest.snapshot_ts)} UTC` : 'No snapshot'].join(' · ')
 })
 
 // All from the loaded history, so that the figures and charts change together.
 const metrics = computed(() => {
-  if (!history.value?.closes.length) return null
+  if (!history.value?.points.length) return null
 
-  const { closes, transfers, period, step } = history.value
-  const days = strategyDays(closes, transfers)
-  const points = step === '24 hours' ? days : strategyDays(closes, transfers, ts => utcTime(ts).slice(0, 16))
+  const { points, transfers, period, step } = history.value
+  const days = strategyDays(points, transfers)
+  const steps = step === '24 hours' ? days : strategyDays(points, transfers, ts => utcTime(ts).slice(0, 16))
   // Whole ones only: the running day, or one after a pause, is no daily return. The run at midnight has 5 minutes.
   const wholeDays = days.filter(({ since_ts, snapshot_ts }) =>
     Math.abs(Date.parse(snapshot_ts) - Date.parse(since_ts) - DAY) < 5 * 60 * 1000
   )
 
-  const pnl = pnlBetween(closes[0]!, closes.at(-1)!, transfers)
+  const pnl = pnlBetween(points[0]!, points.at(-1)!, transfers)
   const ratio = compoundedReturn(days)
-  const age = (Date.parse(closes.at(-1)!.snapshot_ts) - Date.parse(closes[0]!.snapshot_ts)) / DAY
+  const age = (Date.parse(points.at(-1)!.snapshot_ts) - Date.parse(points[0]!.snapshot_ts)) / DAY
   // Hours compounded over a year say nothing. A loss above the capital has no root.
   const annualized = ratio !== null && ratio >= -1 && age >= 1 ? (1 + ratio) ** (365 / age) - 1 : null
   const sharpe = sharpeRatio(wholeDays)
@@ -75,7 +75,7 @@ const metrics = computed(() => {
 
   return {
     days,
-    points,
+    steps,
     cards: [
       {
         ...returnCard('Annualized', annualized, '%', age >= 1 ? `From ${age.toFixed(1)} days` : 'Needs a whole day'),
@@ -83,7 +83,7 @@ const metrics = computed(() => {
         ...(Number(annualized) > 10000 && { value: '> 1,000,000 %' })
       },
       {
-        ...returnCard('Total return', ratio, unit, `Since ${utcTime(closes[0]!.snapshot_ts).slice(0, 10)}`),
+        ...returnCard('Total return', ratio, unit, `Since ${utcTime(points[0]!.snapshot_ts).slice(0, 10)}`),
         detail: signedCents(pnl?.value)
       },
       {
@@ -92,7 +92,7 @@ const metrics = computed(() => {
         valueClass: sharpe === null ? 'text-muted' : 'text-highlighted',
         note: wholeDays.length > 1 ? `From ${wholeDays.length} daily returns` : 'Needs 2 whole days'
       },
-      returnCard('Max drawdown', maxDrawdown(points), unit, `From ${stepLabels[step]} values`)
+      returnCard('Max drawdown', maxDrawdown(steps), unit, `From ${stepLabels[step]} values`)
     ]
   }
 })
@@ -157,7 +157,7 @@ function returnCard(label: string, ratio: number | null, unit: ReturnUnit, note:
 
         <template v-if="metrics">
           <StatCards :cards="metrics.cards" />
-          <PortfolioNavChart :days="metrics.points" strategy />
+          <PortfolioNavChart :days="metrics.steps" strategy />
           <PeriodPnlChart v-if="metrics.days.length > 1" :days="metrics.days" strategy />
         </template>
       </div>

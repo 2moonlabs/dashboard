@@ -628,10 +628,10 @@ function buildStrategyAccountRows(input: NewStrategyInput) {
   return rows
 }
 
-/** With `closesSince`, each strategy has its daily closes since that period began, or this week if that was earlier. */
-export function useStrategies(key = 'strategies', closesSince?: Ref<StrategyPeriod>) {
+/** With `historySince`, each strategy has its daily history since that period began, or this week if that was earlier. */
+export function useStrategies(key = 'strategies', historySince?: Ref<StrategyPeriod>) {
   const supabase = useSupabaseClient<StrategiesDatabase>()
-  const fetchCloses = useStrategyCloses()
+  const fetchHistory = useFetchStrategyHistory()
 
   return useAsyncData<StrategyWithAccounts[]>(
     key,
@@ -698,7 +698,7 @@ export function useStrategies(key = 'strategies', closesSince?: Ref<StrategyPeri
           accounts: accountsByStrategy.get(strategy.id) ?? [],
           servers: serversByStrategy.get(strategy.id) ?? [],
           transfers: [],
-          closes: [],
+          history: [],
           snapshot: null
         }))
       }
@@ -710,7 +710,7 @@ export function useStrategies(key = 'strategies', closesSince?: Ref<StrategyPeri
       const quarterStart = utcStartOfQuarter(latestDate)
       const yearStart = utcStartOfYear(latestDate)
       const strategyIds = strategies.map(strategy => strategy.id)
-      const closesStart = strategyPeriods.find(({ value }) => value === closesSince?.value)?.start
+      const historyStart = strategyPeriods.find(({ value }) => value === historySince?.value)?.start
 
       // The embedded limit applies per strategy, so each one gets its own first
       // snapshot of the period, however many rows the others have. Failed collector
@@ -740,7 +740,7 @@ export function useStrategies(key = 'strategies', closesSince?: Ref<StrategyPeri
         quarterBaselines,
         yearBaselines,
         allTimeBaselines,
-        closes
+        histories
       ] = await Promise.all([
         supabase
           .from('strategy_snapshots')
@@ -753,7 +753,7 @@ export function useStrategies(key = 'strategies', closesSince?: Ref<StrategyPeri
         fetchBaselines(quarterStart),
         fetchBaselines(yearStart),
         fetchBaselines(new Date(0)),
-        closesStart && fetchCloses(strategyIds, Math.min(+closesStart(latestDate), +weekStart), latestSnapshot.snapshot_ts, '24 hours')
+        historyStart && fetchHistory(strategyIds, Math.min(+historyStart(latestDate), +weekStart), latestSnapshot.snapshot_ts, '24 hours')
       ])
 
       if (latestSnapshotError) throw latestSnapshotError
@@ -765,7 +765,7 @@ export function useStrategies(key = 'strategies', closesSince?: Ref<StrategyPeri
           accounts: accountsByStrategy.get(strategy.id) ?? [],
           servers: serversByStrategy.get(strategy.id) ?? [],
           transfers: [],
-          closes: [],
+          history: [],
           snapshot: null
         }))
       }
@@ -848,12 +848,12 @@ export function useStrategies(key = 'strategies', closesSince?: Ref<StrategyPeri
           accounts: accountsByStrategy.get(strategy.id) ?? [],
           servers: serversByStrategy.get(strategy.id) ?? [],
           transfers: strategyTransfers,
-          closes: closes?.get(strategy.id) ?? [],
+          history: histories?.get(strategy.id) ?? [],
           snapshot: snapshot ? buildSnapshot(snapshot, baselinesByPeriod, strategyTransfers) : null
         }
       })
     },
-    { default: () => [], watch: closesSince && [closesSince] }
+    { default: () => [], watch: historySince && [historySince] }
   )
 }
 
