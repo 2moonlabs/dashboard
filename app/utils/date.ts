@@ -19,3 +19,8 @@ export function utcStartOfQuarter(date: Date) {
 export function utcStartOfYear(date: Date) {
   return new Date(Date.UTC(date.getUTCFullYear(), 0, 1))
 }
+
+/** YYYY-MM-DD HH:MM:SS */
+export function utcTime(ts: string) {
+  return new Date(ts).toISOString().slice(0, 19).replace('T', ' ')
+}

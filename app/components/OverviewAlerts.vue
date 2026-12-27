@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { accountRefLabel, missingAccounts, type LatestAccountBalances } from '~/types/accounts'
+import { accountPath, accountRefLabel, missingAccounts, type LatestAccountBalances } from '~/types/accounts'
 import type { StrategyWithAccounts } from '~/types/strategies'
 
 const props = defineProps<{
@@ -29,16 +29,19 @@ const alerts = computed(() => {
   return [
     {
       label: 'No new snapshot since',
-      items: stopped ? [`${new Date(snapshotTs).toISOString().slice(0, 19).replace('T', ' ')} UTC`] : [],
-      to: '/accounts'
+      links: stopped ? [{ text: `${utcTime(snapshotTs)} UTC`, to: '/accounts' }] : []
     },
-    { label: 'Missing account data:', items: missingAccounts(balances).map(accountRefLabel), to: '/accounts' },
+    {
+      label: 'Missing account data:',
+      links: missingAccounts(balances).map(account => ({ text: accountRefLabel(account), to: accountPath(account) }))
+    },
     {
       label: `No order for over ${maxOrderHours} hours:`,
-      items: silent.map(({ id, strategy_name }) => `${strategy_name} #${id}`),
-      to: '/strategies'
+      links: silent.length
+        ? [{ text: silent.map(({ id, strategy_name }) => `${strategy_name} #${id}`).join(', '), to: '/strategies' }]
+        : []
     }
-  ].filter(({ items }) => items.length)
+  ].filter(({ links }) => links.length)
 })
 </script>
 
@@ -51,14 +54,16 @@ const alerts = computed(() => {
     :ui="{ icon: 'size-4' }"
   >
     <template #description>
-      <NuxtLink
-        v-for="{ label, items, to } in alerts"
+      <p
+        v-for="{ label, links } in alerts"
         :key="label"
-        :to="to"
-        class="block text-xs text-muted"
+        class="text-xs text-muted"
       >
-        {{ label }} <span class="text-highlighted">{{ items.join(', ') }}</span>
-      </NuxtLink>
+        {{ label }}
+        <template v-for="({ text, to }, i) in links" :key="text">
+          <NuxtLink :to="to" class="text-highlighted">{{ text }}</NuxtLink>{{ i < links.length - 1 ? ', ' : '' }}
+        </template>
+      </p>
     </template>
   </UAlert>
 </template>

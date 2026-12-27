@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { accountRefLabel } from '~/types/accounts'
+import { accountRefKey } from '~/types/accounts'
 import { compoundedReturn, maxDrawdown, sharpeRatio } from '~/types/portfolio'
-import { pnlBetween, strategyDays, strategyPeriods, type StrategyPeriod } from '~/types/strategies'
+import { historyCurve, pnlBetween, strategyDays, strategyPeriods } from '~/types/strategies'
 import type { ReturnUnit } from '~/utils/number'
 
 // As on the volume history page, a fixed key keeps this one mounted when another strategy is
@@ -18,10 +18,7 @@ const strategyId = computed({
   get: () => Number(route.params.id),
   set: id => navigateTo({ path: `/strategies/${id}`, query: route.query })
 })
-const period = computed<StrategyPeriod>({
-  get: () => strategyPeriods.find(({ value }) => value === route.query.period)?.value ?? 'this_month',
-  set: value => navigateTo({ query: { period: value } }, { replace: true })
-})
+const period = usePeriodQuery()
 
 const {
   data: strategies,
@@ -45,13 +42,11 @@ const {
 const loading = computed(() => strategiesStatus.value === 'pending' || historyStatus.value === 'pending')
 const fetchError = computed(() => strategiesError.value || historyError.value)
 
-const utcTime = (snapshotTs: string) => new Date(snapshotTs).toISOString().slice(0, 19).replace('T', ' ')
-
-const summary = computed(() => {
-  const latest = history.value?.points.at(-1)
-  const accounts = new Set(strategy.value?.accounts.map(accountRefLabel))
-  return [...accounts, latest ? `Snapshot ${utcTime(latest.snapshot_ts)} UTC` : 'No snapshot'].join(' · ')
-})
+// One with several assets has a row for each of them.
+const accounts = computed(() =>
+  [...new Map(strategy.value?.accounts.map(account => [accountRefKey(account), account])).values()]
+)
+const latest = computed(() => history.value?.points.at(-1)?.snapshot_ts)
 
 // All from the loaded history, so that the figures and charts change together.
 const metrics = computed(() => {
@@ -59,7 +54,7 @@ const metrics = computed(() => {
 
   const { points, transfers, period, step } = history.value
   const days = strategyDays(points, transfers)
-  const steps = step === '24 hours' ? days : strategyDays(points, transfers, ts => utcTime(ts).slice(0, 16))
+  const curve = historyCurve(history.value)
   // Whole ones only: the running day, or one after a pause, is no daily return. The run at midnight has 5 minutes.
   const wholeDays = days.filter(({ since_ts, snapshot_ts }) =>
     Math.abs(Date.parse(snapshot_ts) - Date.parse(since_ts) - DAY) < 5 * 60 * 1000
@@ -75,7 +70,7 @@ const metrics = computed(() => {
 
   return {
     days,
-    steps,
+    curve,
     cards: [
       {
         ...returnCard('Annualized', annualized, '%', age >= 1 ? `From ${age.toFixed(1)} days` : 'Needs a whole day'),
@@ -92,7 +87,7 @@ const metrics = computed(() => {
         valueClass: sharpe === null ? 'text-muted' : 'text-highlighted',
         note: wholeDays.length > 1 ? `From ${wholeDays.length} daily returns` : 'Needs 2 whole days'
       },
-      returnCard('Max drawdown', maxDrawdown(steps), unit, `From ${stepLabels[step]} values`)
+      returnCard('Max drawdown', maxDrawdown(curve), unit, `From ${stepLabels[step]} values`)
     ]
   }
 })
@@ -104,7 +99,7 @@ function returnCard(label: string, ratio: number | null, unit: ReturnUnit, note:
 </script>
 
 <template>
-  <AppPage title="Strategies" :description="summary">
+  <AppPage title="Strategies">
     <template #actions>
       <AppRefreshButton
         :loading="loading"
@@ -140,6 +135,13 @@ function returnCard(label: string, ratio: number | null, unit: ReturnUnit, note:
       />
     </template>
 
+    <template #description>
+      <template v-for="account in accounts" :key="accountRefKey(account)">
+        <AccountLink :account="account" class="text-highlighted" /> ·
+      </template>
+      {{ latest ? `Snapshot ${utcTime(latest)} UTC` : 'No snapshot' }}
+    </template>
+
     <template #default>
       <!-- Until the history is there, the figures are still those of the strategy or period before. -->
       <div
@@ -157,9 +159,14 @@ function returnCard(label: string, ratio: number | null, unit: ReturnUnit, note:
 
         <template v-if="metrics">
           <StatCards :cards="metrics.cards" />
-          <PortfolioNavChart :days="metrics.steps" strategy />
+          <PortfolioNavChart v-if="metrics.curve.length > 1" :days="metrics.curve" strategy />
           <PeriodPnlChart v-if="metrics.days.length > 1" :days="metrics.days" strategy />
         </template>
+        <UCard v-else-if="history">
+          <p class="py-10 text-center text-sm text-muted">
+            No data for this period.
+          </p>
+        </UCard>
       </div>
     </template>
   </AppPage>

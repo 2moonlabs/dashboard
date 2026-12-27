@@ -2,15 +2,25 @@
 import { format } from 'date-fns'
 import type { TableColumn } from '@nuxt/ui'
 import type { AccountTransfer } from '~/types/accounts'
-import { transferSideLabel } from '~/types/accounts'
+import { transferSideAccount } from '~/types/accounts'
 
-defineProps<{
+const props = defineProps<{
   data: AccountTransfer[]
   loading?: boolean
+  // Below charts in UTC. Otherwise the time is the local one, as in the form that adds transfers.
+  utc?: boolean
 }>()
 
 function formatTime(value: string) {
-  return format(new Date(value), 'yyyy-MM-dd HH:mm:ss')
+  return props.utc ? utcTime(value) : format(new Date(value), 'yyyy-MM-dd HH:mm:ss')
+}
+
+function accountCell(transfer: AccountTransfer, side: 'from' | 'to') {
+  const account = transferSideAccount(transfer, side)
+
+  return account
+    ? h(resolveComponent('AccountLink'), { account, class: 'font-mono text-xs' })
+    : h('span', { class: 'font-mono text-xs' }, 'External')
 }
 
 function formatType(value: string) {
@@ -32,7 +42,7 @@ const columns: TableColumn<AccountTransfer>[] = [
   },
   {
     accessorKey: 'ts',
-    header: 'Time',
+    header: props.utc ? 'Time (UTC)' : 'Time',
     cell: ({ row }) => h('span', { class: 'tabular-nums' }, formatTime(row.original.ts))
   },
   {
@@ -43,12 +53,12 @@ const columns: TableColumn<AccountTransfer>[] = [
   {
     id: 'from',
     header: 'From',
-    cell: ({ row }) => h('span', { class: 'font-mono text-xs' }, transferSideLabel(row.original, 'from'))
+    cell: ({ row }) => accountCell(row.original, 'from')
   },
   {
     id: 'to',
     header: 'To',
-    cell: ({ row }) => h('span', { class: 'font-mono text-xs' }, transferSideLabel(row.original, 'to'))
+    cell: ({ row }) => accountCell(row.original, 'to')
   },
   {
     accessorKey: 'asset',

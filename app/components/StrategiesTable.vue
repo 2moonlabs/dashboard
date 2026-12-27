@@ -385,9 +385,11 @@ const allColumns: TableColumn<StrategyWithAccounts>[] = [
           const typeShown = row.original.servers.some(({ label }) => label === account_type)
 
           return h('div', { class: 'space-y-0.5' }, [
-            h('div', { class: 'font-mono text-xs text-highlighted' }, typeShown
-              ? `${connector} / ${account_user} / ${account_name}`
-              : accountRefLabel(group.account)),
+            h('div', { class: 'font-mono text-xs text-highlighted' }, h(
+              resolveComponent('AccountLink'),
+              { account: group.account },
+              () => typeShown ? `${connector} / ${account_user} / ${account_name}` : accountRefLabel(group.account)
+            )),
             assets.length
               ? h(
                   'div',

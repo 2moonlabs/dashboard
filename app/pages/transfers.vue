@@ -6,6 +6,7 @@ import {
   TRANSFER_TYPES,
   accountRefKey,
   accountRefLabel,
+  transferAccountKey,
   uniqueSortedConnectors,
   type Account,
   type NewAccountTransferInput,
@@ -13,9 +14,10 @@ import {
 } from '~/types/accounts'
 
 const toast = useToast()
-const selectedConnectors = ref<string[]>([])
-const selectedAccounts = ref<string[]>([])
-const selectedTypes = ref<TransferType[]>([])
+// These outlive the page, for the way back from an account.
+const selectedConnectors = useState<string[]>('transfers-connectors', () => [])
+const selectedAccounts = useState<string[]>('transfers-accounts', () => [])
+const selectedTypes = useState<TransferType[]>('transfers-types', () => [])
 const transferModalOpen = ref(false)
 const saving = ref(false)
 
@@ -44,31 +46,6 @@ const accountOptions = computed(() => (accounts.value ?? []).map(account => ({
   label: accountRefLabel(account),
   value: accountRefKey(account)
 })))
-
-function transferAccountKey(transfer: {
-  from_connector: string | null
-  from_account_user: string | null
-  from_account_name: string | null
-  from_account_type: string | null
-  to_connector: string | null
-  to_account_user: string | null
-  to_account_name: string | null
-  to_account_type: string | null
-}, side: 'from' | 'to') {
-  const connector = transfer[`${side}_connector`]
-  const accountUser = transfer[`${side}_account_user`]
-  const accountName = transfer[`${side}_account_name`]
-  const accountType = transfer[`${side}_account_type`]
-
-  if (!connector || !accountUser || !accountName || !accountType) return null
-
-  return accountRefKey({
-    connector,
-    account_user: accountUser,
-    account_name: accountName,
-    account_type: accountType
-  })
-}
 
 const filteredTransfers = computed(() => (transfers.value ?? []).filter(transfer =>
   matchesFilter(selectedConnectors.value, transfer.from_connector, transfer.to_connector)

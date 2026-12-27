@@ -121,6 +121,11 @@ export function accountRefLabel(ref: AccountRef) {
   return `${ref.connector} / ${ref.account_user} / ${ref.account_name} / ${ref.account_type}`
 }
 
+export function accountPath(ref: AccountRef) {
+  const { connector, account_user, account_name, account_type } = ref
+  return `/accounts/${encodeURIComponent([connector, account_user, account_name, account_type].join('-'))}`
+}
+
 export function accountVolumeLabel(ref: Pick<AccountVolume, 'connector' | 'account_user'>) {
   return `${ref.connector} / ${ref.account_user}`
 }
@@ -129,17 +134,21 @@ export function accountVolumePath(ref: Pick<AccountVolume, 'connector' | 'accoun
   return `/volumes/${encodeURIComponent(ref.connector)}-${encodeURIComponent(ref.account_user)}`
 }
 
-export function transferSideLabel(transfer: AccountTransfer, side: 'from' | 'to') {
+/** The account on one side of a transfer, or null when that side is external. */
+export function transferSideAccount(transfer: AccountTransfer, side: 'from' | 'to'): AccountRef | null {
   const connector = transfer[`${side}_connector`]
-  const accountUser = transfer[`${side}_account_user`]
-  const accountName = transfer[`${side}_account_name`]
-  const accountType = transfer[`${side}_account_type`]
+  const account_user = transfer[`${side}_account_user`]
+  const account_name = transfer[`${side}_account_name`]
+  const account_type = transfer[`${side}_account_type`]
 
-  if (!connector || !accountUser || !accountName || !accountType) {
-    return 'External'
-  }
+  return connector && account_user && account_name && account_type
+    ? { connector, account_user, account_name, account_type }
+    : null
+}
 
-  return accountRefLabel({ connector, account_user: accountUser, account_name: accountName, account_type: accountType })
+export function transferAccountKey(transfer: AccountTransfer, side: 'from' | 'to') {
+  const account = transferSideAccount(transfer, side)
+  return account && accountRefKey(account)
 }
 
 export function uniqueSortedConnectors(connectors: string[]) {

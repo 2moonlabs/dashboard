@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { uniqueSortedConnectors } from '~/types/accounts'
 
-const selectedConnectors = ref<string[]>([])
-const selectedUsers = ref<string[]>([])
-const selectedTypes = ref<string[]>([])
-const showSmallBalances = ref(false)
+// These outlive the page, for the way back from an account.
+const selectedConnectors = useState<string[]>('accounts-connectors', () => [])
+const selectedUsers = useState<string[]>('accounts-users', () => [])
+const selectedTypes = useState<string[]>('accounts-types', () => [])
+const showSmallBalances = useState('accounts-small-balances', () => false)
 
 const {
   data: accountBalances,

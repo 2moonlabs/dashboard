@@ -12,7 +12,7 @@ import type {
   UpdateStrategyInput
 } from '~/types/strategies'
 import { normalizeStrategyAssets, normalizeStrategyTags, pnlBetween, strategyAccountAssetKey, strategyPeriods } from '~/types/strategies'
-import { TRANSFER_TYPES, accountRefKey, compareAccounts, type AccountRef } from '~/types/accounts'
+import { TRANSFER_TYPES, accountRefKey, compareAccounts, transferSideAccount, type AccountRef, type AccountTransfer } from '~/types/accounts'
 
 type StrategyRow = {
   id: number
@@ -240,7 +240,8 @@ const AccountTransferRowSchema = z.object({
   to_account_name: z.string().nullable(),
   to_account_type: z.string().nullable(),
   asset: z.string().min(1),
-  amount: StrictNumber
+  amount: StrictNumber,
+  note: z.string()
 })
 
 const AccountTransferRowsSchema = z.array(AccountTransferRowSchema)
@@ -353,22 +354,6 @@ function buildStrategyMembership(accounts: StrategyAccount[]) {
   return membership
 }
 
-function transferSideAccount(transfer: ParsedAccountTransferRow, side: 'from' | 'to'): AccountRef | null {
-  const connector = transfer[`${side}_connector`]
-  const accountUser = transfer[`${side}_account_user`]
-  const accountName = transfer[`${side}_account_name`]
-  const accountType = transfer[`${side}_account_type`]
-
-  if (!connector || !accountUser || !accountName || !accountType) return null
-
-  return {
-    connector,
-    account_user: accountUser,
-    account_name: accountName,
-    account_type: accountType
-  }
-}
-
 function strategyMatchesTransferSide(
   membership: Map<number, Map<string, StrategyAccountMembership>>,
   strategyId: number,
@@ -404,7 +389,7 @@ async function mapInConcurrentChunks<T, R>(
 
 function buildQuoteLookupGroups(
   transfers: ParsedAccountTransferRow[],
-  baselines: Map<number, StrategyBaseline>,
+  baselines: Map<number, { snapshot_ts: string }>,
   membership: Map<number, Map<string, StrategyAccountMembership>>
 ) {
   const groups = new Map<string, {
@@ -547,10 +532,10 @@ function buildStrategyTransfers(
   strategyId: number,
   membership: Map<number, Map<string, StrategyAccountMembership>>,
   quotePoints: Map<string, QuotePoint[]>
-): StrategyTransfer[] {
+): (AccountTransfer & StrategyTransfer)[] {
   return transfers.flatMap((transfer) => {
     const value = transferFlowForStrategy(transfer, strategyId, membership, quotePoints)
-    return value === 0 ? [] : [{ ts: transfer.ts, value }]
+    return value === 0 ? [] : [{ ...transfer, value }]
   })
 }
 
@@ -628,10 +613,82 @@ function buildStrategyAccountRows(input: NewStrategyInput) {
   return rows
 }
 
+/**
+ * Loads the transfers up to `until`, and returns those of a strategy with their value in USD. The
+ * first total given for a strategy includes the ones before it, which need no value.
+ */
+export function useFetchStrategyTransfers() {
+  const supabase = useSupabaseClient<StrategiesDatabase>()
+
+  return async (accounts: StrategyAccount[], firstTotals: Map<number, { snapshot_ts: string }>, until: string) => {
+    const transfers = await fetchAllRows(AccountTransferRowsSchema, (from, to) => supabase
+      .from('account_transfers')
+      .select('id, ts, transfer_type, from_connector, from_account_user, from_account_name, from_account_type, to_connector, to_account_user, to_account_name, to_account_type, asset, amount, note')
+      .lte('ts', until)
+      .order('ts', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, to))
+
+    const strategyMembership = buildStrategyMembership(accounts)
+    const quoteLookupGroups = buildQuoteLookupGroups(transfers, firstTotals, strategyMembership)
+    const quoteColumns = 'snapshot_ts, connector, account_user, account_name, account_type, asset, quote'
+    const quoteRowsByGroup = await mapInConcurrentChunks(
+      quoteLookupGroups,
+      QUOTE_LOOKUP_GROUP_CONCURRENCY,
+      async (group) => {
+        const rows: ParsedAccountSnapshotAssetQuoteRow[] = []
+        const baseQuery = () => supabase
+          .from('account_snapshot_assets')
+          .select(quoteColumns)
+          .eq('connector', group.account.connector)
+          .eq('account_user', group.account.account_user)
+          .eq('account_name', group.account.account_name)
+          .eq('account_type', group.account.account_type)
+          .eq('asset', group.asset)
+
+        const [
+          { data: beforeData, error: beforeError },
+          { data: afterData, error: afterError }
+        ] = await Promise.all([
+          baseQuery()
+            .lte('snapshot_ts', group.startTs)
+            .order('snapshot_ts', { ascending: false })
+            .limit(1)
+            .maybeSingle(),
+          baseQuery()
+            .gte('snapshot_ts', group.endTs)
+            .order('snapshot_ts', { ascending: true })
+            .limit(1)
+            .maybeSingle()
+        ])
+
+        if (beforeError) throw beforeError
+        if (afterError) throw afterError
+
+        for (const data of [beforeData, afterData]) {
+          const row = AccountSnapshotAssetQuoteRowSchema.nullable().parse(data)
+          if (row) rows.push(row)
+        }
+
+        return rows.concat(await fetchAllRows(AccountSnapshotAssetQuoteRowsSchema, (from, to) => baseQuery()
+          .gte('snapshot_ts', group.startTs)
+          .lte('snapshot_ts', group.endTs)
+          .order('snapshot_ts', { ascending: true })
+          .range(from, to)))
+      }
+    )
+
+    const quotePoints = buildQuotePoints(quoteRowsByGroup.flat())
+
+    return (strategyId: number) => buildStrategyTransfers(transfers, strategyId, strategyMembership, quotePoints)
+  }
+}
+
 /** With `historySince`, each strategy has its daily history since that period began, or this week if that was earlier. */
 export function useStrategies(key = 'strategies', historySince?: Ref<StrategyPeriod>) {
   const supabase = useSupabaseClient<StrategiesDatabase>()
   const fetchHistory = useFetchStrategyHistory()
+  const fetchTransfers = useFetchStrategyTransfers()
 
   return useAsyncData<StrategyWithAccounts[]>(
     key,
@@ -779,69 +836,12 @@ export function useStrategies(key = 'strategies', historySince?: Ref<StrategyPer
         all_time: allTimeBaselines
       }
 
-      const transfers = await fetchAllRows(AccountTransferRowsSchema, (from, to) => supabase
-        .from('account_transfers')
-        .select('id, ts, transfer_type, from_connector, from_account_user, from_account_name, from_account_type, to_connector, to_account_user, to_account_name, to_account_type, asset, amount')
-        .lte('ts', latestSnapshot.snapshot_ts)
-        .order('ts', { ascending: true })
-        .order('id', { ascending: true })
-        .range(from, to))
-
-      const strategyMembership = buildStrategyMembership(accounts)
-      const quoteLookupGroups = buildQuoteLookupGroups(transfers, allTimeBaselines, strategyMembership)
-      const quoteColumns = 'snapshot_ts, connector, account_user, account_name, account_type, asset, quote'
-      const quoteRowsByGroup = await mapInConcurrentChunks(
-        quoteLookupGroups,
-        QUOTE_LOOKUP_GROUP_CONCURRENCY,
-        async (group) => {
-          const rows: ParsedAccountSnapshotAssetQuoteRow[] = []
-          const baseQuery = () => supabase
-            .from('account_snapshot_assets')
-            .select(quoteColumns)
-            .eq('connector', group.account.connector)
-            .eq('account_user', group.account.account_user)
-            .eq('account_name', group.account.account_name)
-            .eq('account_type', group.account.account_type)
-            .eq('asset', group.asset)
-
-          const [
-            { data: beforeData, error: beforeError },
-            { data: afterData, error: afterError }
-          ] = await Promise.all([
-            baseQuery()
-              .lte('snapshot_ts', group.startTs)
-              .order('snapshot_ts', { ascending: false })
-              .limit(1)
-              .maybeSingle(),
-            baseQuery()
-              .gte('snapshot_ts', group.endTs)
-              .order('snapshot_ts', { ascending: true })
-              .limit(1)
-              .maybeSingle()
-          ])
-
-          if (beforeError) throw beforeError
-          if (afterError) throw afterError
-
-          for (const data of [beforeData, afterData]) {
-            const row = AccountSnapshotAssetQuoteRowSchema.nullable().parse(data)
-            if (row) rows.push(row)
-          }
-
-          return rows.concat(await fetchAllRows(AccountSnapshotAssetQuoteRowsSchema, (from, to) => baseQuery()
-            .gte('snapshot_ts', group.startTs)
-            .lte('snapshot_ts', group.endTs)
-            .order('snapshot_ts', { ascending: true })
-            .range(from, to)))
-        }
-      )
-
-      const quotePoints = buildQuotePoints(quoteRowsByGroup.flat())
+      const transfersOf = await fetchTransfers(accounts, allTimeBaselines, latestSnapshot.snapshot_ts)
       const snapshotsByStrategy = new Map(latestSnapshots.map(snapshot => [snapshot.strategy_id, snapshot]))
 
       return strategies.map((strategy) => {
         const snapshot = snapshotsByStrategy.get(strategy.id)
-        const strategyTransfers = buildStrategyTransfers(transfers, strategy.id, strategyMembership, quotePoints)
+        const strategyTransfers = transfersOf(strategy.id).map(({ ts, value }) => ({ ts, value }))
 
         return {
           ...strategy,

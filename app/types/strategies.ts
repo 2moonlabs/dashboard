@@ -147,6 +147,17 @@ export function strategyDays(points: StrategyPoint[], transfers: StrategyTransfe
   })
 }
 
+/** The curve of a history: its opening total, then the last one of every step. */
+export function historyCurve({ step, points, transfers }: { step: string, points: StrategyPoint[], transfers: StrategyTransfer[] }) {
+  const minute = (ts: string) => utcTime(ts).slice(0, 16)
+  const { snapshot_ts, total } = points[0]!
+
+  return [
+    { day: minute(snapshot_ts), nav: total, pnl: 0, snapshot_ts },
+    ...strategyDays(points, transfers, step === '24 hours' ? undefined : minute)
+  ]
+}
+
 /**
  * The days of several strategies as if they were one. What a strategy starts with later on is
  * paid in then. While it has no snapshots, it keeps its last total, so its capital still counts.
