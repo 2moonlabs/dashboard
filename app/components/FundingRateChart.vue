@@ -58,13 +58,7 @@ const formatFullDate = (d: Date) => format(d, 'yyyy-MM-dd HH:mm')
 
 const xTicks = (i: number) => {
   const p = chartPoints.value[i]
-  if (!p) return ''
-  const len = chartPoints.value.length
-  const step = Math.max(1, Math.floor(len / 8))
-  if (i === 0 || i === len - 1 || i % step === 0) {
-    return formatTickDate(p.time)
-  }
-  return ''
+  return p ? formatTickDate(p.time) : ''
 }
 
 const yTicks = (v: number) => formatPercentShort(v)
@@ -152,9 +146,11 @@ const annualizedClass = computed(() => {
             :size="4"
             color="var(--ui-primary)"
           />
+          <!-- The default number of ticks, one per 175 px, but none between two points, where it would stay blank. -->
           <VisAxis
             type="x"
             :x="x"
+            :num-ticks="Math.min(chartPoints.length - 1, Math.floor(width / 175))"
             :tick-format="xTicks"
           />
           <VisAxis
