@@ -108,6 +108,23 @@ export function compareAccountVolumes(a: AccountVolume, b: AccountVolume) {
     || a.account_name.localeCompare(b.account_name)
 }
 
+/** The selection on a page that lists accounts, where an empty one is no filter. */
+export interface AccountFilter {
+  connectors: string[]
+  users: string[]
+  types: string[]
+}
+
+export function noAccountFilter(): AccountFilter {
+  return { connectors: [], users: [], types: [] }
+}
+
+export function matchesAccountFilter({ connectors, users, types }: AccountFilter, account: AccountRef) {
+  return matchesFilter(connectors, account.connector)
+    && matchesFilter(users, account.account_user)
+    && matchesFilter(types, account.account_type)
+}
+
 /** Accounts the latest run could not read. */
 export function missingAccounts<T extends Pick<AccountBalance, 'snapshot_ts' | 'total'>>(balances: T[]) {
   return balances.filter(account => account.snapshot_ts && account.total === null)

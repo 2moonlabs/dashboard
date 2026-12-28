@@ -45,10 +45,7 @@ const statusDotClass: Record<AccountStatus, string> = {
   Idle: 'bg-neutral-300'
 }
 
-const total = computed(() => props.data.reduce<number | null>(
-  (sum, account) => sum === null || account.total === null ? null : sum + account.total,
-  0
-))
+const total = computed(() => sumOrNull(props.data.map(account => account.total)))
 
 const portfolioTotal = computed(() => props.portfolioTotal ?? total.value)
 

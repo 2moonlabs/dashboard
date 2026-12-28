@@ -24,3 +24,7 @@ export function utcStartOfYear(date: Date) {
 export function utcTime(ts: string) {
   return new Date(ts).toISOString().slice(0, 19).replace('T', ' ')
 }
+
+export function snapshotLabel(ts?: string | null) {
+  return ts ? `Snapshot ${utcTime(ts)} UTC` : 'No snapshot'
+}

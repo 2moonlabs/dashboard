@@ -83,13 +83,8 @@ const filteredStrategies = computed(() => {
 const snapshotTs = computed(() =>
   (strategies.value ?? []).find(strategy => strategy.snapshot)?.snapshot?.snapshot_ts ?? null
 )
-const snapshotLabel = computed(() => {
-  if (!snapshotTs.value) return 'No snapshot'
-
-  return `Snapshot ${new Date(snapshotTs.value).toISOString().slice(0, 19).replace('T', ' ')} UTC`
-})
 const summary = computed(() =>
-  `${snapshotLabel.value} · Showing ${filteredStrategies.value.length} of ${strategies.value?.length ?? 0} strategies`
+  `${snapshotLabel(snapshotTs.value)} · Showing ${filteredStrategies.value.length} of ${strategies.value?.length ?? 0} strategies`
 )
 // Reset covers the dropdowns only; the checkboxes are view toggles the user keeps.
 const filtersActive = computed(() =>

@@ -24,6 +24,9 @@
      warning never reads as a profit (lime) or a loss (red). */
   --color-stale: oklch(0.62 0.16 62);
   --color-stale-strong: oklch(0.56 0.19 44);
+
+  /* bg-elevated/40 on the page, but opaque: for rows with a column that others scroll beneath. */
+  --color-raised: color-mix(in oklab, var(--ui-bg-elevated) 40%, var(--ui-bg));
 }
 
 :root:not(.dark),

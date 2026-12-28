@@ -28,13 +28,11 @@ const cards = computed(() => {
   const today = days.value.at(-1)
   if (!today) return []
 
-  const snapshot = `Snapshot ${new Date(today.snapshot_ts).toISOString().slice(0, 19).replace('T', ' ')} UTC`
-
   return [
     pnlCard('Today', today.day, 'bp'),
     pnlCard('This month', today.day.slice(0, 7), '%'),
     pnlCard('This year', today.day.slice(0, 4), '%'),
-    { label: 'NAV', value: signedAmount(today.nav).text, valueClass: 'text-highlighted', note: snapshot }
+    { label: 'NAV', value: signedAmount(today.nav).text, valueClass: 'text-highlighted', note: snapshotLabel(today.snapshot_ts) }
   ]
 })
 

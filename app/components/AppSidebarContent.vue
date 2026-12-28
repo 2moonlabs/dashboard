@@ -9,24 +9,39 @@ const supabase = useSupabaseClient()
 const toast = useToast()
 const colorModeReady = ref(false)
 
-const statementLinks = [
-  { label: 'Daily' },
-  { label: 'Monthly' }
-]
-
-const fundingLinks = [
-  { label: 'History', to: '/funding-rate/history' },
-  { label: 'Arbitrage', to: '/funding-rate/arbitrage' }
-]
-
-const statementOpen = ref(false)
-const fundingOpen = ref(route.path.startsWith('/funding-rate/'))
-
-watch(() => route.path, (path) => {
-  if (path.startsWith('/funding-rate/')) {
-    fundingOpen.value = true
+const links = [
+  { label: 'Overview', to: '/', icon: 'i-lucide-panels-top-left' },
+  { label: 'Accounts', to: '/accounts', icon: 'i-lucide-wallet' },
+  { label: 'Transfers', to: '/transfers', icon: 'i-lucide-arrow-left-right' },
+  { label: 'Volumes', to: '/volumes', icon: 'i-lucide-chart-no-axes-column-increasing' },
+  {
+    label: 'Statements',
+    to: '/statements',
+    icon: 'i-lucide-file-text',
+    children: [
+      { label: 'Daily', to: '/statements/daily' },
+      { label: 'Monthly', to: '/statements/monthly' }
+    ]
+  },
+  { label: 'Strategies', to: '/strategies', icon: 'i-lucide-align-horizontal-distribute-center' },
+  {
+    label: 'Funding Rate',
+    to: '/funding-rate',
+    icon: 'i-lucide-trending-up-down',
+    children: [
+      { label: 'History', to: '/funding-rate/history' },
+      { label: 'Arbitrage', to: '/funding-rate/arbitrage' }
+    ]
   }
-})
+]
+
+// The unfolded groups, by path. Opening a page unfolds its own.
+const open = ref<Record<string, boolean>>({})
+
+watch(() => route.path, () => {
+  const current = links.find(({ to }) => isActive(to))
+  if (current) open.value[current.to] = true
+}, { immediate: true })
 
 onMounted(() => {
   colorModeReady.value = true
@@ -37,18 +52,14 @@ function isActive(path: string) {
     || (path !== '/' && route.path.startsWith(`${path}/`))
 }
 
-function isFundingActive() {
-  return route.path.startsWith('/funding-rate/')
-}
-
 function linkClass(path: string) {
   return isActive(path)
     ? 'bg-elevated text-primary'
     : 'text-muted hover:bg-elevated hover:text-highlighted'
 }
 
-function groupClass(active: boolean) {
-  return active
+function groupClass(path: string) {
+  return isActive(path)
     ? 'text-primary'
     : 'text-muted hover:bg-elevated hover:text-highlighted'
 }
@@ -97,136 +108,48 @@ async function logout() {
 
     <nav class="flex-1 overflow-y-auto px-3 py-4">
       <div class="space-y-1">
-        <NuxtLink
-          to="/"
-          class="flex items-center gap-3 rounded-md px-3 py-2 text-sm transition"
-          :class="linkClass('/')"
-          @click="navigate"
-        >
-          <UIcon
-            name="i-lucide-panels-top-left"
-            class="size-4 shrink-0"
-          />
-          <span>Overview</span>
-        </NuxtLink>
-
-        <NuxtLink
-          to="/accounts"
-          class="flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm transition"
-          :class="linkClass('/accounts')"
-          @click="navigate"
-        >
-          <UIcon
-            name="i-lucide-wallet"
-            class="size-4 shrink-0"
-          />
-          <span>Accounts</span>
-        </NuxtLink>
-
-        <NuxtLink
-          to="/transfers"
-          class="flex items-center gap-3 rounded-md px-3 py-2 text-sm transition"
-          :class="linkClass('/transfers')"
-          @click="navigate"
-        >
-          <UIcon
-            name="i-lucide-arrow-left-right"
-            class="size-4 shrink-0"
-          />
-          <span>Transfers</span>
-        </NuxtLink>
-
-        <NuxtLink
-          to="/volumes"
-          class="flex items-center gap-3 rounded-md px-3 py-2 text-sm transition"
-          :class="linkClass('/volumes')"
-          @click="navigate"
-        >
-          <UIcon
-            name="i-lucide-chart-no-axes-column-increasing"
-            class="size-4 shrink-0"
-          />
-          <span>Volumes</span>
-        </NuxtLink>
-
-        <NuxtLink
-          to="/strategies"
-          class="flex items-center gap-3 rounded-md px-3 py-2 text-sm transition"
-          :class="linkClass('/strategies')"
-          @click="navigate"
-        >
-          <UIcon
-            name="i-lucide-align-horizontal-distribute-center"
-            class="size-4 shrink-0"
-          />
-          <span>Strategies</span>
-        </NuxtLink>
-
-        <button
-          type="button"
-          class="flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm text-muted transition hover:bg-elevated hover:text-highlighted"
-          @click="statementOpen = !statementOpen"
-        >
-          <UIcon
-            name="i-lucide-file-text"
-            class="size-4 shrink-0"
-          />
-          <span class="flex-1">Statements</span>
-          <UIcon
-            name="i-lucide-chevron-down"
-            class="size-4 shrink-0 transition"
-            :class="statementOpen ? 'rotate-180' : ''"
-          />
-        </button>
-
-        <div
-          v-show="statementOpen"
-          class="space-y-1"
-        >
-          <button
-            v-for="link in statementLinks"
-            :key="link.label"
-            type="button"
-            class="ml-7 flex w-[calc(100%-1.75rem)] cursor-not-allowed items-center rounded-md px-3 py-2 text-left text-sm text-muted opacity-70"
-            disabled
-          >
-            <span>{{ link.label }}</span>
-          </button>
-        </div>
-
-        <button
-          type="button"
-          class="flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm transition"
-          :class="groupClass(isFundingActive())"
-          @click="fundingOpen = !fundingOpen"
-        >
-          <UIcon
-            name="i-lucide-trending-up-down"
-            class="size-4 shrink-0"
-          />
-          <span class="flex-1">Funding Rate</span>
-          <UIcon
-            name="i-lucide-chevron-down"
-            class="size-4 shrink-0 transition"
-            :class="fundingOpen ? 'rotate-180' : ''"
-          />
-        </button>
-
-        <div
-          v-show="fundingOpen"
-          class="space-y-1"
-        >
+        <template v-for="{ label, to, icon, children } in links" :key="to">
           <NuxtLink
-            v-for="link in fundingLinks"
-            :key="link.to"
-            :to="link.to"
-            class="ml-7 flex items-center rounded-md px-3 py-2 text-sm transition"
-            :class="linkClass(link.to)"
+            v-if="!children"
+            :to="to"
+            class="flex items-center gap-3 rounded-md px-3 py-2 text-sm transition"
+            :class="linkClass(to)"
             @click="navigate"
           >
-            <span>{{ link.label }}</span>
+            <UIcon :name="icon" class="size-4 shrink-0" />
+            <span>{{ label }}</span>
           </NuxtLink>
-        </div>
+
+          <template v-else>
+            <button
+              type="button"
+              class="flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm transition"
+              :class="groupClass(to)"
+              @click="open[to] = !open[to]"
+            >
+              <UIcon :name="icon" class="size-4 shrink-0" />
+              <span class="flex-1">{{ label }}</span>
+              <UIcon
+                name="i-lucide-chevron-down"
+                class="size-4 shrink-0 transition"
+                :class="open[to] ? 'rotate-180' : ''"
+              />
+            </button>
+
+            <div v-show="open[to]" class="space-y-1">
+              <NuxtLink
+                v-for="child in children"
+                :key="child.to"
+                :to="child.to"
+                class="ml-7 flex items-center rounded-md px-3 py-2 text-sm transition"
+                :class="linkClass(child.to)"
+                @click="navigate"
+              >
+                <span>{{ child.label }}</span>
+              </NuxtLink>
+            </div>
+          </template>
+        </template>
       </div>
     </nav>
 

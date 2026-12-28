@@ -64,10 +64,7 @@ const funds = computed(() => {
 })
 
 function flowCard(label: string, transfers: StrategyTransfer[]) {
-  const flow = signedCents(transfers.reduce<number | null>(
-    (sum, { value }) => sum === null || value === null ? null : sum + value,
-    0
-  ))
+  const flow = signedCents(sumOrNull(transfers.map(({ value }) => value)))
   return {
     label,
     value: withPlus(flow),
@@ -80,7 +77,7 @@ function flowCard(label: string, transfers: StrategyTransfer[]) {
 <template>
   <AppPage
     title="Accounts"
-    :description="latest ? `Snapshot ${utcTime(latest)} UTC` : 'No snapshot'"
+    :description="snapshotLabel(latest)"
   >
     <template #actions>
       <AppRefreshButton

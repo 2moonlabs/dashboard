@@ -59,6 +59,11 @@ export function withPlus({ sign, text }: { sign: number, text: string }) {
   return sign > 0 ? `+${text}` : text
 }
 
+/** Null when one of the values is unknown. */
+export function sumOrNull(values: (number | null)[]) {
+  return values.includes(null) ? null : values.reduce<number>((sum, value) => sum + value!, 0)
+}
+
 /** 1.235M, for chart axes. */
 export function compactAmount(value: number) {
   return compactFormatter.format(value)

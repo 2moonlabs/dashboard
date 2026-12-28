@@ -139,7 +139,7 @@ function returnCard(label: string, ratio: number | null, unit: ReturnUnit, note:
       <template v-for="account in accounts" :key="accountRefKey(account)">
         <AccountLink :account="account" class="text-highlighted" /> ·
       </template>
-      {{ latest ? `Snapshot ${utcTime(latest)} UTC` : 'No snapshot' }}
+      {{ snapshotLabel(latest) }}
     </template>
 
     <template #default>

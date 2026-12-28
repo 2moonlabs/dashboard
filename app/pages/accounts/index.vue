@@ -1,10 +1,8 @@
 <script setup lang="ts">
-import { uniqueSortedConnectors } from '~/types/accounts'
+import { matchesAccountFilter, noAccountFilter } from '~/types/accounts'
 
 // These outlive the page, for the way back from an account.
-const selectedConnectors = useState<string[]>('accounts-connectors', () => [])
-const selectedUsers = useState<string[]>('accounts-users', () => [])
-const selectedTypes = useState<string[]>('accounts-types', () => [])
+const filter = useState('accounts-filter', noAccountFilter)
 const showSmallBalances = useState('accounts-small-balances', () => false)
 
 const {
@@ -18,19 +16,9 @@ const loading = computed(() => status.value === 'pending')
 const balances = computed(() => accountBalances.value?.balances ?? [])
 const snapshotTs = computed(() => accountBalances.value?.snapshotTs ?? null)
 
-const connectorOptions = computed(() => uniqueSortedConnectors(balances.value.map(account => account.connector)))
-
-const typeOptions = computed(() => [...new Set(balances.value.map(account => account.account_type))].sort())
-
-const userOptions = computed(() => [...new Set(balances.value.map(account => account.account_user))].sort())
-
 const filteredBalances = computed(() => {
   return balances.value.flatMap((account) => {
-    const matched = matchesFilter(selectedConnectors.value, account.connector)
-      && matchesFilter(selectedUsers.value, account.account_user)
-      && matchesFilter(selectedTypes.value, account.account_type)
-
-    if (!matched) return []
+    if (!matchesAccountFilter(filter.value, account)) return []
     if (!showSmallBalances.value && account.total !== null && account.total < 1) return []
 
     return [{
@@ -41,25 +29,9 @@ const filteredBalances = computed(() => {
     }]
   })
 })
-// Reset covers the dropdowns only; the checkbox is a view toggle the user keeps.
-const filtersActive = computed(() =>
-  selectedConnectors.value.length > 0
-  || selectedUsers.value.length > 0
-  || selectedTypes.value.length > 0
-)
 
-function resetFilters() {
-  selectedConnectors.value = []
-  selectedUsers.value = []
-  selectedTypes.value = []
-}
-
-const snapshotLabel = computed(() => {
-  if (!snapshotTs.value) return 'No snapshot'
-  return `Snapshot ${new Date(snapshotTs.value).toISOString().slice(0, 19).replace('T', ' ')} UTC`
-})
 const summary = computed(() =>
-  `${snapshotLabel.value} · Showing ${filteredBalances.value.length} of ${balances.value.length} accounts`
+  `${snapshotLabel(snapshotTs.value)} · Showing ${filteredBalances.value.length} of ${balances.value.length} accounts`
 )
 </script>
 
@@ -76,32 +48,7 @@ const summary = computed(() =>
     </template>
 
     <template #toolbar>
-      <AppFilterSelect
-        v-model="selectedConnectors"
-        :items="connectorOptions"
-        placeholder="All connectors"
-        class="w-full sm:w-36"
-      />
-      <AppFilterSelect
-        v-model="selectedUsers"
-        :items="userOptions"
-        placeholder="All users"
-        class="w-full sm:w-32"
-      />
-      <AppFilterSelect
-        v-model="selectedTypes"
-        :items="typeOptions"
-        placeholder="All types"
-        class="w-full sm:w-32"
-      />
-      <UButton
-        label="Reset"
-        variant="outline"
-        color="neutral"
-        size="sm"
-        :disabled="!filtersActive"
-        @click="resetFilters"
-      />
+      <AccountFilters v-model="filter" :accounts="balances" />
     </template>
 
     <template #toggles>

@@ -30,14 +30,8 @@ const filtersActive = computed(() =>
 
 const snapshotTs = computed(() => rows.value[0]?.snapshot_ts ?? null)
 
-const snapshotLabel = computed(() => {
-  if (!snapshotTs.value) return 'No snapshot'
-
-  return `Snapshot ${new Date(snapshotTs.value).toISOString().slice(0, 19).replace('T', ' ')} UTC`
-})
-
 const summary = computed(() =>
-  `${snapshotLabel.value} · Showing ${filteredVolumes.value.length} of ${rows.value.length} accounts`
+  `${snapshotLabel(snapshotTs.value)} · Showing ${filteredVolumes.value.length} of ${rows.value.length} accounts`
 )
 
 function resetFilters() {
