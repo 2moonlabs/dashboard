@@ -18,6 +18,7 @@ const PortfolioDaysSchema = z.array(z.object({
   day: z.string().min(1),
   nav: z.number(),
   pnl: z.number().nullable(),
+  basis: z.number(),
   snapshot_ts: z.string().min(1)
 }))
 

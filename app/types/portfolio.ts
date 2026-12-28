@@ -5,7 +5,7 @@ export interface PortfolioDay {
   nav: number
   // Net of deposits and withdrawals, or null when one of them could not be priced.
   pnl: number | null
-  // Capital the PnL was made on, if known. Otherwise it is the NAV without the PnL.
+  // Average capital the PnL was made on, if known.
   basis?: number
   // The snapshot the day ends at: for today, the latest one.
   snapshot_ts: string
@@ -42,10 +42,11 @@ export function periodPnl(days: PortfolioDay[], period = '') {
   }
 }
 
-// Without PnL it is zero, even on a day without any capital. Otherwise unknown (NaN) without capital or PnL.
-function dayReturn({ nav, pnl, basis = nav - (pnl ?? 0) }: PortfolioDay) {
-  if (pnl === 0) return 0
-  return pnl !== null && basis > 0 ? pnl / basis : NaN
+// Less than a dollar counts as nothing: without capital the return is zero, or unknown (NaN) if there is a PnL.
+function dayReturn({ pnl, basis = 0 }: PortfolioDay) {
+  const value = pnl ?? NaN
+  if (basis >= 1) return value / basis
+  return Math.abs(value) < 1 ? 0 : NaN
 }
 
 const known = (value: number) => Number.isFinite(value) ? value : null
