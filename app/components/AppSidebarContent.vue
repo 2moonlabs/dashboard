@@ -9,39 +9,37 @@ const supabase = useSupabaseClient()
 const toast = useToast()
 const colorModeReady = ref(false)
 
-const links = [
-  { label: 'Overview', to: '/', icon: 'i-lucide-panels-top-left' },
-  { label: 'Accounts', to: '/accounts', icon: 'i-lucide-wallet' },
-  { label: 'Transfers', to: '/transfers', icon: 'i-lucide-arrow-left-right' },
-  { label: 'Volumes', to: '/volumes', icon: 'i-lucide-chart-no-axes-column-increasing' },
+const groups = [
   {
-    label: 'Statements',
-    to: '/statements',
-    icon: 'i-lucide-file-text',
-    children: [
-      { label: 'Daily', to: '/statements/daily' },
-      { label: 'Monthly', to: '/statements/monthly' }
+    label: 'Portfolio',
+    links: [
+      { label: 'Overview', to: '/', icon: 'i-lucide-panels-top-left' },
+      { label: 'Accounts', to: '/accounts', icon: 'i-lucide-wallet' },
+      { label: 'Transfers', to: '/transfers', icon: 'i-lucide-arrow-left-right' }
     ]
   },
-  { label: 'Strategies', to: '/strategies', icon: 'i-lucide-align-horizontal-distribute-center' },
   {
-    label: 'Funding Rate',
-    to: '/funding-rate',
-    icon: 'i-lucide-trending-up-down',
-    children: [
-      { label: 'History', to: '/funding-rate/history' },
-      { label: 'Arbitrage', to: '/funding-rate/arbitrage' }
+    label: 'Statements',
+    links: [
+      { label: 'Daily', to: '/statements/daily', icon: 'i-lucide-calendar-1' },
+      { label: 'Monthly', to: '/statements/monthly', icon: 'i-lucide-calendar-days' }
+    ]
+  },
+  {
+    label: 'Trading',
+    links: [
+      { label: 'Strategies', to: '/strategies', icon: 'i-lucide-align-horizontal-distribute-center' },
+      { label: 'Volumes', to: '/volumes', icon: 'i-lucide-chart-no-axes-column-increasing' }
+    ]
+  },
+  {
+    label: 'Funding',
+    links: [
+      { label: 'Rates', to: '/funding-rate/history', icon: 'i-lucide-activity' },
+      { label: 'Arbitrage', to: '/funding-rate/arbitrage', icon: 'i-lucide-trending-up-down' }
     ]
   }
 ]
-
-// The unfolded groups, by path. Opening a page unfolds its own.
-const open = ref<Record<string, boolean>>({})
-
-watch(() => route.path, () => {
-  const current = links.find(({ to }) => isActive(to))
-  if (current) open.value[current.to] = true
-}, { immediate: true })
 
 onMounted(() => {
   colorModeReady.value = true
@@ -50,18 +48,6 @@ onMounted(() => {
 function isActive(path: string) {
   return route.path === path
     || (path !== '/' && route.path.startsWith(`${path}/`))
-}
-
-function linkClass(path: string) {
-  return isActive(path)
-    ? 'bg-elevated text-primary'
-    : 'text-muted hover:bg-elevated hover:text-highlighted'
-}
-
-function groupClass(path: string) {
-  return isActive(path)
-    ? 'text-primary'
-    : 'text-muted hover:bg-elevated hover:text-highlighted'
 }
 
 function navigate() {
@@ -106,50 +92,25 @@ async function logout() {
       </NuxtLink>
     </div>
 
-    <nav class="flex-1 overflow-y-auto px-3 py-4">
-      <div class="space-y-1">
-        <template v-for="{ label, to, icon, children } in links" :key="to">
+    <nav class="flex-1 space-y-6 overflow-y-auto px-3 py-4">
+      <div v-for="{ label: group, links } in groups" :key="group">
+        <p class="mb-1.5 px-3 text-xs font-medium uppercase tracking-wider text-muted/80">
+          {{ group }}
+        </p>
+
+        <div class="space-y-1">
           <NuxtLink
-            v-if="!children"
+            v-for="{ label, to, icon } in links"
+            :key="to"
             :to="to"
             class="flex items-center gap-3 rounded-md px-3 py-2 text-sm transition"
-            :class="linkClass(to)"
+            :class="isActive(to) ? 'bg-elevated text-primary' : 'text-muted hover:bg-elevated hover:text-highlighted'"
             @click="navigate"
           >
             <UIcon :name="icon" class="size-4 shrink-0" />
             <span>{{ label }}</span>
           </NuxtLink>
-
-          <template v-else>
-            <button
-              type="button"
-              class="flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm transition"
-              :class="groupClass(to)"
-              @click="open[to] = !open[to]"
-            >
-              <UIcon :name="icon" class="size-4 shrink-0" />
-              <span class="flex-1">{{ label }}</span>
-              <UIcon
-                name="i-lucide-chevron-down"
-                class="size-4 shrink-0 transition"
-                :class="open[to] ? 'rotate-180' : ''"
-              />
-            </button>
-
-            <div v-show="open[to]" class="space-y-1">
-              <NuxtLink
-                v-for="child in children"
-                :key="child.to"
-                :to="child.to"
-                class="ml-7 flex items-center rounded-md px-3 py-2 text-sm transition"
-                :class="linkClass(child.to)"
-                @click="navigate"
-              >
-                <span>{{ child.label }}</span>
-              </NuxtLink>
-            </div>
-          </template>
-        </template>
+        </div>
       </div>
     </nav>
 

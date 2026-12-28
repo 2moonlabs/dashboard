@@ -95,7 +95,7 @@ async function refreshPageData() {
 </script>
 
 <template>
-  <AppPage title="Funding Rate History">
+  <AppPage title="Funding Rates">
     <template #actions>
       <AppRefreshButton
         :loading="refreshing"
