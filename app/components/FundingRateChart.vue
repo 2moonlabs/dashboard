@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { format } from 'date-fns'
 import { VisXYContainer, VisLine, VisAxis, VisCrosshair, VisTooltip, VisScatter } from '@unovis/vue'
 import type { FundingRate } from '~/types'
 
@@ -53,8 +52,9 @@ const formatPercentShort = (v: number) => {
   return `${pct.toFixed(decimals).replace(/\.?0+$/, '')}%`
 }
 
-const formatTickDate = (d: Date) => format(d, 'MM-dd HH:mm')
-const formatFullDate = (d: Date) => format(d, 'yyyy-MM-dd HH:mm')
+// In UTC, like the table below.
+const formatFullDate = (d: Date) => d.toISOString().slice(0, 16).replace('T', ' ')
+const formatTickDate = (d: Date) => formatFullDate(d).slice(5)
 
 const xTicks = (i: number) => {
   const p = chartPoints.value[i]
