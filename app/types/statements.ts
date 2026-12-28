@@ -6,7 +6,6 @@ import type { PortfolioDay } from './portfolio'
 export interface StatementFigures extends PortfolioDay {
   // Paid in less paid out, also from and to other accounts, and what a new account starts with. Null when the PnL is.
   transfer: number | null
-  basis: number
 }
 
 export type StatementPeriod = AccountRef & StatementFigures
@@ -34,14 +33,13 @@ function combinedPeriods(periods: StatementFigures[]): StatementFigures[] {
     nav: sumOrNull(parts.map(({ nav }) => nav))!,
     transfer: sumOrNull(parts.map(({ transfer }) => transfer)),
     pnl: sumOrNull(parts.map(({ pnl }) => pnl)),
-    basis: sumOrNull(parts.map(({ basis }) => basis))!,
     snapshot_ts: parts[0]!.snapshot_ts
   }))
 }
 
 // An unknown figure can be of any size.
-const hasMoney = ({ nav, transfer, pnl, basis }: StatementFigures) =>
-  [nav, transfer, pnl, basis].some(value => Math.abs(value ?? Infinity) >= 1)
+const hasMoney = ({ nav, transfer, pnl }: StatementFigures) =>
+  [nav, transfer, pnl].some(value => Math.abs(value ?? Infinity) >= 1)
 
 /**
  * A row for each account, a total after those of a connector with several, and one of all at the end.

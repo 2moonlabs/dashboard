@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { periodPnl } from '~/types/portfolio'
-import type { StatementColumn, StatementFigures } from '~/types/statements'
+import type { StatementColumn } from '~/types/statements'
 
-type StatementMode = 'pnl' | 'bp' | 'nav'
+type StatementMode = 'pnl' | 'nav'
 
 const modeOptions: { label: string, value: StatementMode }[] = [
   { label: 'PnL', value: 'pnl' },
-  { label: 'PnL (bp)', value: 'bp' },
   { label: 'NAV', value: 'nav' }
 ]
 
@@ -36,24 +35,15 @@ const {
   return { p_since: `${range.value}-01`, p_until: isoDay(Date.UTC(year!, month!, 0)) }
 })
 
-// Of a row on one day, or over all shown.
-const values: Record<StatementMode, (row: StatementFigures[], day?: string) => number | null | undefined> = {
-  pnl: (row, day) => periodPnl(row, day)?.value,
-  bp: (row, day) => {
-    const ratio = periodPnl(row, day)?.ratio
-    return ratio && ratio * 10000
-  },
-  nav: (row, day) => row.find(figures => figures.day === day)?.nav
-}
-
 const columns = computed<StatementColumn[]>(() => {
-  const value = values[mode.value]
-  const pnl = mode.value !== 'nav'
+  const field = mode.value
+  const pnl = field === 'pnl'
   const days = [...new Set(periods.value.map(({ day }) => day))].reverse()
+  const total: StatementColumn = { id: 'total', header: 'Total', class: 'border-r border-default', pnl, value: row => periodPnl(row)?.value }
 
   return [
-    ...(pnl ? [{ id: 'total', header: 'Total', class: 'border-r border-default', pnl, value }] : []),
-    ...days.map(day => ({ id: day, header: day.slice(5), pnl, value: (row: StatementFigures[]) => value(row, day) }))
+    ...(pnl ? [total] : []),
+    ...days.map((day): StatementColumn => ({ id: day, header: day.slice(5), pnl, value: row => row.find(figures => figures.day === day)?.[field] }))
   ]
 })
 </script>
