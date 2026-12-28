@@ -110,10 +110,14 @@ export function useStrategyHistory(strategy: Ref<StrategyWithAccounts | undefine
   )
 }
 
-/** The totals of an account over the period, with its transfers between the first and the last of them. */
+/**
+ * The totals of an account over the period, with its transfers between the first and the last of
+ * them, and the assets behind the last one.
+ */
 export function useAccountHistory(account: Ref<Account | undefined>, period: Ref<StrategyPeriod>) {
   const supabase = useSupabaseClient<HistoryDatabase>()
   const fetchTransfers = useFetchStrategyTransfers()
+  const fetchAssets = useFetchSnapshotAssets()
 
   return useAsyncData(
     'account-history',
@@ -121,11 +125,12 @@ export function useAccountHistory(account: Ref<Account | undefined>, period: Ref
       if (!account.value) return null
 
       const { connector, account_user, account_name, account_type } = account.value
+      const accountRef = { connector, account_user, account_name, account_type }
       const { value } = period
       const snapshots = () => supabase.from('account_snapshots').select('snapshot_ts')
       const [first, latest] = await Promise.all([
         snapshots()
-          .match({ connector, account_user, account_name, account_type })
+          .match(accountRef)
           .not('total', 'is', null)
           .order('snapshot_ts')
           .limit(1)
@@ -143,7 +148,7 @@ export function useAccountHistory(account: Ref<Account | undefined>, period: Ref
       const p_until = latest.data.snapshot_ts
       const { since, step } = historySpan(value, first.data.snapshot_ts, p_until)
       const p_since = new Date(since).toISOString()
-      const [{ data, error }, transfersOf] = await Promise.all([
+      const [{ data, error }, transfersOf, latestAssets] = await Promise.all([
         supabase.rpc('account_history', {
           p_connector: connector,
           p_account_user: account_user,
@@ -155,10 +160,11 @@ export function useAccountHistory(account: Ref<Account | undefined>, period: Ref
         }),
         // Valued like the ones of a strategy that has all assets of the account.
         fetchTransfers(
-          [{ id: 0, strategy_id: 0, connector, account_user, account_name, account_type, asset: null }],
+          [{ id: 0, strategy_id: 0, ...accountRef, asset: null }],
           new Map([[0, { snapshot_ts: p_since }]]),
           p_until
-        )
+        ),
+        fetchAssets(p_until, accountRef)
       ])
       if (error) throw error
 
@@ -166,8 +172,12 @@ export function useAccountHistory(account: Ref<Account | undefined>, period: Ref
       const [open, close] = [points[0], points.at(-1)]
       const transfers = transfersOf(0).filter(({ ts }) => open && close
         && Date.parse(ts) > Date.parse(open.snapshot_ts) && Date.parse(ts) <= Date.parse(close.snapshot_ts))
+      // The last total is an earlier one when the latest run could not read the account.
+      const assets = close && close.snapshot_ts !== p_until
+        ? await fetchAssets(close.snapshot_ts, accountRef)
+        : latestAssets
 
-      return { account: { connector, account_user, account_name, account_type }, period: value, step, points, transfers }
+      return { account: accountRef, period: value, step, points, transfers, assets }
     },
     { watch: [account, period] }
   )

@@ -7,12 +7,13 @@ import { transferSideAccount } from '~/types/accounts'
 const props = defineProps<{
   data: AccountTransfer[]
   loading?: boolean
-  // Below charts in UTC. Otherwise the time is the local one, as in the form that adds transfers.
-  utc?: boolean
+  // For the page of one account: with a title, and in UTC like the chart there. Otherwise the time
+  // is the local one, as in the form that adds transfers.
+  account?: boolean
 }>()
 
 function formatTime(value: string) {
-  return props.utc ? utcTime(value) : format(new Date(value), 'yyyy-MM-dd HH:mm:ss')
+  return props.account ? utcTime(value) : format(new Date(value), 'yyyy-MM-dd HH:mm:ss')
 }
 
 function accountCell(transfer: AccountTransfer, side: 'from' | 'to') {
@@ -42,7 +43,7 @@ const columns: TableColumn<AccountTransfer>[] = [
   },
   {
     accessorKey: 'ts',
-    header: props.utc ? 'Time (UTC)' : 'Time',
+    header: props.account ? 'Time (UTC)' : 'Time',
     cell: ({ row }) => h('span', { class: 'tabular-nums' }, formatTime(row.original.ts))
   },
   {
@@ -84,7 +85,13 @@ const columns: TableColumn<AccountTransfer>[] = [
 </script>
 
 <template>
-  <UCard :ui="{ body: 'p-0 sm:p-0' }">
+  <UCard :ui="{ header: 'p-4!', body: 'p-0 sm:p-0' }">
+    <template v-if="account" #header>
+      <p class="text-sm font-medium text-highlighted">
+        Transfers
+      </p>
+    </template>
+
     <UTable
       :data="data"
       :columns="columns"

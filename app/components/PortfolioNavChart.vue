@@ -44,8 +44,11 @@ const tooltip = (point: Point) => {
 
 <template>
   <UCard :ui="{ root: 'overflow-visible', header: 'p-4!', body: 'px-0! pt-0! pb-3! max-sm:pr-3!' }">
-    <template v-if="!account" #header>
-      <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <template #header>
+      <p v-if="account" class="text-sm font-medium text-highlighted">
+        NAV
+      </p>
+      <div v-else class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <AppModeToggle v-model="chartMode" :items="chartModeOptions" />
         <div v-if="!strategy" class="flex items-center justify-between gap-4">
           <p class="text-sm tabular-nums">

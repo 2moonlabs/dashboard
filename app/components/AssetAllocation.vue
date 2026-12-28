@@ -2,10 +2,13 @@
 import { missingAccounts, uniqueSortedConnectors, type AccountBalance } from '~/types/accounts'
 
 const props = defineProps<{
-  balances: AccountBalance[]
+  balances: Omit<AccountBalance, 'hasActiveStrategy'>[]
+  // For the page of one account: every asset has its own row, and the amounts need cents.
+  account?: boolean
 }>()
 
-const maxAssets = 10
+const maxAssets = props.account ? Infinity : 10
+const signedValue = props.account ? signedCents : signedAmount
 const selectedConnectors = ref<string[]>([])
 const showAll = ref(false)
 const connectorOptions = computed(() => uniqueSortedConnectors(props.balances.map(account => account.connector)))
@@ -52,6 +55,7 @@ const rows = computed(() => {
           >Missing account data: {{ missing }}</span>
         </p>
         <AppFilterSelect
+          v-if="!account"
           v-model="selectedConnectors"
           :items="connectorOptions"
           placeholder="All connectors"
@@ -79,7 +83,7 @@ const rows = computed(() => {
           :style="{ width: row.width }"
         />
         <span class="text-right text-highlighted">{{ signedReturn(row.share, '%').text }}</span>
-        <span class="text-right text-muted">{{ signedAmount(row.value).text }}</span>
+        <span class="text-right text-muted">{{ signedValue(row.value).text }}</span>
       </li>
     </ul>
   </UCard>

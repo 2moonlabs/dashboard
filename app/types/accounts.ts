@@ -109,7 +109,7 @@ export function compareAccountVolumes(a: AccountVolume, b: AccountVolume) {
 }
 
 /** Accounts the latest run could not read. */
-export function missingAccounts(balances: AccountBalance[]) {
+export function missingAccounts<T extends Pick<AccountBalance, 'snapshot_ts' | 'total'>>(balances: T[]) {
   return balances.filter(account => account.snapshot_ts && account.total === null)
 }
 

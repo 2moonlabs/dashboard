@@ -39,12 +39,14 @@ const latest = computed(() => history.value?.points.at(-1)?.snapshot_ts)
 const funds = computed(() => {
   if (!history.value?.points.length) return null
 
-  const { account, points, transfers } = history.value
+  const { account, points, transfers, assets } = history.value
   // By its side, as a coin without a price has no value.
   const isInflow = (transfer: AccountTransfer) => transferAccountKey(transfer, 'to') === accountRefKey(account)
 
   return {
     curve: historyCurve(history.value),
+    // Small balances are left out, as on the accounts page by default.
+    balance: { ...account, ...points.at(-1)!, assets: assets.filter(({ value }) => Math.abs(value) >= 1) },
     // The newest one first, as on the transfers page.
     transfers: transfers.toReversed(),
     cards: [
@@ -124,7 +126,8 @@ function flowCard(label: string, transfers: StrategyTransfer[]) {
         <template v-if="funds">
           <StatCards :cards="funds.cards" />
           <PortfolioNavChart v-if="funds.curve.length > 1" :days="funds.curve" account />
-          <TransfersTable v-if="funds.transfers.length" :data="funds.transfers" utc />
+          <AssetAllocation v-if="funds.balance.assets.length" :balances="[funds.balance]" account />
+          <TransfersTable v-if="funds.transfers.length" :data="funds.transfers" account />
         </template>
         <UCard v-else-if="history">
           <p class="py-10 text-center text-sm text-muted">

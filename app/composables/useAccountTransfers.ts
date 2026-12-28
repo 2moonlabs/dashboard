@@ -5,6 +5,7 @@ import {
   compareAccounts,
   type Account,
   type AccountBalance,
+  type AccountRef,
   type AccountSnapshotAsset,
   type AccountTransfer,
   type LatestAccountBalances,
@@ -249,8 +250,25 @@ function activeStrategyAccountKeys(strategies: StrategyStatusRow[], strategyAcco
   )
 }
 
+/** Loads what the accounts held at a snapshot, or only the given one. */
+export function useFetchSnapshotAssets() {
+  const supabase = useSupabaseClient<AccountTransfersDatabase>()
+
+  return (snapshot_ts: string, account?: AccountRef) => fetchAllRows(AccountSnapshotAssetRowsSchema, (from, to) => supabase
+    .from('account_snapshot_assets')
+    .select('snapshot_ts, connector, account_user, account_name, account_type, asset, balance, quote, value')
+    .match({ ...account, snapshot_ts })
+    .order('connector')
+    .order('account_user')
+    .order('account_name')
+    .order('account_type')
+    .order('asset')
+    .range(from, to))
+}
+
 export function useLatestAccountBalances(key = 'account-balances-latest') {
   const supabase = useSupabaseClient<AccountTransfersDatabase>()
+  const fetchAssets = useFetchSnapshotAssets()
 
   return useAsyncData<LatestAccountBalances>(
     key,
@@ -302,22 +320,17 @@ export function useLatestAccountBalances(key = 'account-balances-latest') {
         }
       }
 
-      const [{ data: snapshotData, error: snapshotError }, { data: assetData, error: assetError }] = await Promise.all([
+      const [{ data: snapshotData, error: snapshotError }, assets] = await Promise.all([
         supabase
           .from('account_snapshots')
           .select('snapshot_ts, connector, account_user, account_name, account_type, total')
           .eq('snapshot_ts', latestSnapshot.snapshot_ts),
-        supabase
-          .from('account_snapshot_assets')
-          .select('snapshot_ts, connector, account_user, account_name, account_type, asset, balance, quote, value')
-          .eq('snapshot_ts', latestSnapshot.snapshot_ts)
+        fetchAssets(latestSnapshot.snapshot_ts)
       ])
 
       if (snapshotError) throw snapshotError
-      if (assetError) throw assetError
 
       const snapshots = AccountSnapshotRowsSchema.parse(snapshotData ?? []).sort(compareAccounts)
-      const assets = AccountSnapshotAssetRowsSchema.parse(assetData ?? [])
       const snapshotsByAccount = new Map(snapshots.map(snapshot => [accountRefKey(snapshot), snapshot]))
       const assetsByAccount = new Map<string, AccountSnapshotAsset[]>()
 
