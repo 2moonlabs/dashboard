@@ -44,7 +44,7 @@ const hasMoney = ({ nav, transfer, pnl, basis }: StatementFigures) =>
   [nav, transfer, pnl, basis].some(value => Math.abs(value ?? Infinity) >= 1)
 
 /**
- * A row for each account, a total after those of a user with several, and one of all at the end.
+ * A row for each account, a total after those of a connector with several, and one of all at the end.
  * An account that never has a dollar in any figure is left out.
  */
 export function statementRows(periods: StatementPeriod[]): StatementRow[] {
@@ -53,12 +53,12 @@ export function statementRows(periods: StatementPeriod[]): StatementRow[] {
     .sort(([a], [b]) => compareAccounts(a!, b!))
   if (!accounts.length) return []
 
-  const users = [...Map.groupBy(accounts, ([first]) => first!.account_user)]
+  const connectors = [...Map.groupBy(accounts, ([first]) => first!.connector)]
 
   return [
-    ...users.flatMap(([user, ofUser]) => [
-      ...ofUser.map(own => ({ account: own[0], periods: own })),
-      ...(users.length > 1 && ofUser.length > 1 ? [{ label: `${user} total`, periods: combinedPeriods(ofUser.flat()) }] : [])
+    ...connectors.flatMap(([connector, onConnector]) => [
+      ...onConnector.map(own => ({ account: own[0], periods: own })),
+      ...(connectors.length > 1 && onConnector.length > 1 ? [{ label: `${connector} total`, periods: combinedPeriods(onConnector.flat()) }] : [])
     ]),
     { label: 'Total', periods: combinedPeriods(accounts.flat()) }
   ]
