@@ -379,16 +379,14 @@ const allColumns: TableColumn<StrategyWithAccounts>[] = [
         'div',
         { class: 'space-y-1.5' },
         groups.map((group) => {
-          const { connector, account_user, account_name, account_type } = group.account
           const assets = accountAssets(group.assets)
           // Left out where a server link beside it already has the account type as its label.
-          const typeShown = row.original.servers.some(({ label }) => label === account_type)
+          const hideType = row.original.servers.some(({ label }) => label === group.account.account_type)
 
           return h('div', { class: 'space-y-0.5' }, [
             h('div', { class: 'font-mono text-xs text-highlighted' }, h(
               resolveComponent('AccountLink'),
-              { account: group.account },
-              () => typeShown ? `${connector} / ${account_user} / ${account_name}` : accountRefLabel(group.account)
+              { account: group.account, hideType }
             )),
             assets.length
               ? h(

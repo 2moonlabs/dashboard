@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { TableColumn } from '@nuxt/ui'
 import type { AccountVolume } from '~/types/accounts'
-import { accountVolumeLabel, accountVolumePath } from '~/types/accounts'
+import { accountVolumeLabel, accountVolumePath, connectorStyle } from '~/types/accounts'
 
 defineProps<{
   data: AccountVolume[]
@@ -100,7 +100,10 @@ const columns: TableColumn<AccountVolume>[] = [
         'class': 'font-mono text-xs text-highlighted',
         'aria-label': `View volume history for ${accountVolumeLabel(row.original)}`
       },
-      () => accountVolumeLabel(row.original)
+      () => [
+        h('span', { style: connectorStyle(row.original.connector) }, row.original.connector),
+        ` / ${row.original.account_user}`
+      ]
     )
   },
   {

@@ -25,6 +25,12 @@
   --color-stale: oklch(0.62 0.16 62);
   --color-stale-strong: oklch(0.56 0.19 44);
 
+  /* Exchange names, in the hue of the brand but not its exact colour: these stay readable as
+     small text and apart from the P&L green. A name without one keeps the text colour. */
+  --color-exchange-coinbase: oklch(0.528 0.24 262);
+  --color-exchange-kalshi: oklch(0.54 0.095 184);
+  --color-exchange-bitstamp: oklch(0.43 0.125 148);
+
   /* bg-elevated/40 on the page, but opaque: for rows with a column that others scroll beneath. */
   --color-raised: color-mix(in oklab, var(--ui-bg-elevated) 40%, var(--ui-bg));
 }
@@ -52,6 +58,10 @@
 
   --color-stale: oklch(0.837 0.128 66);
   --color-stale-strong: oklch(0.75 0.183 56);
+
+  --color-exchange-coinbase: oklch(0.7 0.155 258);
+  --color-exchange-kalshi: oklch(0.88 0.115 168);
+  --color-exchange-bitstamp: oklch(0.64 0.145 156);
 }
 
 /* Every chart follows the app theme. */

@@ -138,6 +138,11 @@ export function accountRefLabel(ref: AccountRef) {
   return `${ref.connector} / ${ref.account_user} / ${ref.account_name} / ${ref.account_type}`
 }
 
+/** The colour of an exchange name, from main.css. */
+export function connectorStyle(connector: string) {
+  return { color: `var(--color-exchange-${connector}, inherit)` }
+}
+
 export function accountPath(ref: AccountRef) {
   const { connector, account_user, account_name, account_type } = ref
   return `/accounts/${encodeURIComponent([connector, account_user, account_name, account_type].join('-'))}`
