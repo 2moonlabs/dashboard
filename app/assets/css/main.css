@@ -26,10 +26,16 @@
   --color-stale-strong: oklch(0.56 0.19 44);
 
   /* Exchange names, in the hue of the brand but not its exact colour: these stay readable as
-     small text and apart from the P&L green. A name without one keeps the text colour. */
+     small text and apart from the P&L green. A name without one keeps the text colour.
+     Gate and Bitfinex are pink, as their brands look like Coinbase and Kalshi. */
   --color-exchange-coinbase: oklch(0.528 0.24 262);
   --color-exchange-kalshi: oklch(0.54 0.095 184);
   --color-exchange-bitstamp: oklch(0.43 0.125 148);
+  --color-exchange-gemini: oklch(0.44 0.08 225);
+  --color-exchange-kraken: oklch(0.47 0.215 298);
+  --color-exchange-binance_us: oklch(0.56 0.11 84);
+  --color-exchange-gate: oklch(0.58 0.23 340);
+  --color-exchange-bitfinex: oklch(0.4 0.14 342);
 
   /* bg-elevated/40 on the page, but opaque: for rows with a column that others scroll beneath. */
   --color-raised: color-mix(in oklab, var(--ui-bg-elevated) 40%, var(--ui-bg));
@@ -62,6 +68,11 @@
   --color-exchange-coinbase: oklch(0.7 0.155 258);
   --color-exchange-kalshi: oklch(0.88 0.115 168);
   --color-exchange-bitstamp: oklch(0.64 0.145 156);
+  --color-exchange-gemini: oklch(0.78 0.13 210);
+  --color-exchange-kraken: oklch(0.65 0.21 295);
+  --color-exchange-binance_us: oklch(0.9 0.18 100);
+  --color-exchange-gate: oklch(0.69 0.22 340);
+  --color-exchange-bitfinex: oklch(0.85 0.12 328);
 }
 
 /* Every chart follows the app theme. */
