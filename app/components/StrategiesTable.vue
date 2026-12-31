@@ -259,7 +259,9 @@ function activityCell(row: StrategyWithAccounts) {
 
 const allColumns: TableColumn<StrategyWithAccounts>[] = [
   {
-    accessorKey: 'strategy_name',
+    id: 'strategy_name',
+    // Sorts by tag first, then by name.
+    accessorFn: row => `${row.tags.join(' ')} ${row.strategy_name}`,
     header: sortableHeader('Strategy'),
     sortingFn: 'alphanumeric',
     sortUndefined: 'last',
