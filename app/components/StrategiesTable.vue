@@ -304,16 +304,13 @@ const allColumns: TableColumn<StrategyWithAccounts>[] = [
     sortingFn: 'alphanumeric',
     sortUndefined: 'last',
     cell: ({ row }) => {
-      const { active, accounts, instances } = row.original
+      const { accounts } = row.original
       if (!accounts.length) return placeholder()
-
-      // Left out where an instance link beside them already has the type of all accounts as its label.
-      const hideType = active && instances.some(({ label }) => accounts.every(account => account.account_type === label))
 
       return h('div', { class: 'space-y-1.5' }, accounts.map(account => h(
         'div',
         { key: accountRefKey(account), class: 'font-mono text-xs text-highlighted' },
-        h(resolveComponent('AccountLink'), { account, hideType })
+        h(resolveComponent('AccountLink'), { account })
       )))
     }
   },
@@ -327,34 +324,13 @@ const allColumns: TableColumn<StrategyWithAccounts>[] = [
       const { active, instances } = row.original
       if (!instances.length) return placeholder()
 
-      // A strategy can have several links on one instance, so its name is printed
-      // once and they are listed under it.
-      return h('div', { class: 'space-y-1' }, [...Map.groupBy(instances, ({ instance }) => instance)].map(([instance, links]) => h(
-        'div',
-        {
-          key: instance,
-          // w-fit keeps the auto columns at content width: an auto track in a
-          // full-width grid would stretch into the cell's slack.
-          class: 'grid w-fit grid-cols-[auto_auto] items-baseline gap-x-1.5 gap-y-1 whitespace-nowrap'
-        },
-        [
-          h('span', { class: 'text-muted' }, instance),
-          // None for a stopped strategy, as another one may run there by now.
-          // col-start-2 puts every link under the first one, leaving the first
-          // column blank from the second row on.
-          ...(active ? links : []).map(link => h(
-            'a',
-            {
-              key: link.id,
-              href: link.url,
-              target: '_blank',
-              rel: 'noopener noreferrer',
-              class: 'col-start-2 text-highlighted'
-            },
-            link.label
-          ))
-        ]
-      )))
+      return h('div', { class: 'space-y-1.5' }, instances.map(({ id, instance, label, url }) => h('div', { key: id, class: 'flex gap-1.5 text-muted' }, [
+        // No link for a stopped strategy, as another one may run there by now.
+        active
+          ? h('a', { href: url, target: '_blank', rel: 'noopener noreferrer', class: 'text-highlighted' }, instance)
+          : h('span', instance),
+        label
+      ])))
     }
   },
   {

@@ -93,7 +93,7 @@ const schema = z.object({
   accounts: z.array(z.custom<ReturnType<typeof accountOption>>()).min(1, 'At least one account is required'),
   instances: z.array(z.object({
     instance: z.string().trim().min(1, 'Instance is required'),
-    label: z.string().trim().min(1, 'Label is required'),
+    label: z.string().trim(),
     url: z.string().trim().min(1, 'URL is required')
   }))
 })
@@ -110,11 +110,6 @@ function openModal(strategy?: StrategyWithAccounts) {
   form.accounts = strategy?.accounts.map(accountOption) ?? []
   form.instances = strategy?.instances.map(({ instance, label, url }) => ({ instance, label, url })) ?? []
   modalOpen.value = true
-}
-
-// The table names the link after the account type, which the account column leaves out.
-function addInstance() {
-  form.instances.push({ instance: '', label: form.accounts[0]?.account_type ?? '', url: '' })
 }
 
 async function refreshPageData() {
@@ -326,7 +321,7 @@ async function onSubmit({ data }: FormSubmitEvent<StrategyForm>) {
               color="neutral"
               size="sm"
               :disabled="saving"
-              @click="addInstance"
+              @click="form.instances.push({ instance: '', label: '', url: '' })"
             />
           </div>
 
@@ -335,7 +330,7 @@ async function onSubmit({ data }: FormSubmitEvent<StrategyForm>) {
             :key="index"
             class="rounded-lg border border-default p-3"
           >
-            <div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,0.75fr)_minmax(0,1.5fr)_auto] sm:items-start">
+            <div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,0.75fr)_auto] sm:items-start">
               <UFormField
                 label="Instance"
                 :name="`instances.${index}.instance`"
@@ -348,23 +343,22 @@ async function onSubmit({ data }: FormSubmitEvent<StrategyForm>) {
               </UFormField>
 
               <UFormField
-                label="Label"
-                :name="`instances.${index}.label`"
-                required
-              >
-                <UInput
-                  v-model="instance.label"
-                  class="w-full"
-                />
-              </UFormField>
-
-              <UFormField
                 label="URL"
                 :name="`instances.${index}.url`"
                 required
               >
                 <UInput
                   v-model="instance.url"
+                  class="w-full"
+                />
+              </UFormField>
+
+              <UFormField
+                label="Label"
+                :name="`instances.${index}.label`"
+              >
+                <UInput
+                  v-model="instance.label"
                   class="w-full"
                 />
               </UFormField>
