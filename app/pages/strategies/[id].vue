@@ -42,10 +42,6 @@ const {
 const loading = computed(() => strategiesStatus.value === 'pending' || historyStatus.value === 'pending')
 const fetchError = computed(() => strategiesError.value || historyError.value)
 
-// One with several assets has a row for each of them.
-const accounts = computed(() =>
-  [...new Map(strategy.value?.accounts.map(account => [accountRefKey(account), account])).values()]
-)
 const latest = computed(() => history.value?.points.at(-1)?.snapshot_ts)
 
 // All from the loaded history, so that the figures and charts change together.
@@ -136,7 +132,7 @@ function returnCard(label: string, ratio: number | null, unit: ReturnUnit, note:
     </template>
 
     <template #description>
-      <template v-for="account in accounts" :key="accountRefKey(account)">
+      <template v-for="account in strategy?.accounts" :key="accountRefKey(account)">
         <AccountLink :account="account" class="text-highlighted" /> ·
       </template>
       {{ snapshotLabel(latest) }}

@@ -1,5 +1,4 @@
 import type { AccountRef } from './accounts'
-import { accountRefKey } from './accounts'
 import { compoundedReturn } from './portfolio'
 
 export interface Strategy {
@@ -9,22 +8,15 @@ export interface Strategy {
   active: boolean
 }
 
-export interface StrategyServer {
+export interface StrategyInstance {
   id: number
-  strategy_id: number
-  server: string
+  instance: string
   label: string
   url: string
 }
 
-export interface StrategyAccount extends AccountRef {
-  id: number
-  strategy_id: number
-  asset: string | null
-}
-
-// A deposit into the strategy in USD, or a withdrawal when negative. Null when its
-// coin has no price.
+// What comes into the strategy in USD, or leaves it when negative: a transfer, or what
+// an account holds when it is added or removed. Null when its coin has no price.
 export interface StrategyTransfer {
   ts: string
   value: number | null
@@ -67,38 +59,12 @@ export interface StrategySnapshot {
 
 export interface StrategyWithAccounts extends Strategy {
   first_snapshot_ts: string | null
-  accounts: StrategyAccount[]
-  servers: StrategyServer[]
+  accounts: AccountRef[]
+  instances: StrategyInstance[]
   transfers: StrategyTransfer[]
   // The first total since the period asked for, then the last one of every day.
   history: StrategyPoint[]
   snapshot: StrategySnapshot | null
-}
-
-export interface NewStrategyAccountInput extends AccountRef {
-  assets: string[]
-}
-
-export interface NewStrategyServerInput {
-  server: string
-  label: string
-  url: string
-}
-
-export interface NewStrategyInput {
-  strategy_name: string
-  tags: string[]
-  active: boolean
-  accounts: NewStrategyAccountInput[]
-  servers: NewStrategyServerInput[]
-}
-
-export interface UpdateStrategyInput {
-  id: number
-  strategy_name: string
-  active: boolean
-  tags: string[]
-  servers: NewStrategyServerInput[]
 }
 
 /**
@@ -208,12 +174,4 @@ export function strategiesPnl(strategies: StrategyWithAccounts[], period: Strate
 
 export function normalizeStrategyTags(tags: string[]) {
   return [...new Set(tags.map(tag => tag.trim()).filter(Boolean))]
-}
-
-export function normalizeStrategyAssets(assets: string[]) {
-  return [...new Set(assets.map(asset => asset.trim().toUpperCase()).filter(Boolean))]
-}
-
-export function strategyAccountAssetKey(account: AccountRef, asset: string | null) {
-  return `${accountRefKey(account)}:${asset ?? ''}`
 }

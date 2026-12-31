@@ -12,141 +12,17 @@ import {
   type NewAccountTransferInput
 } from '~/types/accounts'
 
-type AccountRow = {
-  connector: string
-  account_user: string
-  account_name: string
-  account_type: string
-}
-
-type AccountTransferRow = {
-  id: number
-  ts: string
-  transfer_type: 'deposit' | 'withdraw' | 'internal_transfer'
-  from_connector: string | null
-  from_account_user: string | null
-  from_account_name: string | null
-  from_account_type: string | null
-  to_connector: string | null
-  to_account_user: string | null
-  to_account_name: string | null
-  to_account_type: string | null
-  asset: string
-  amount: number
-  note: string
-}
-
-type NewAccountTransferRow = Omit<AccountTransferRow, 'id'>
-
-type AccountSnapshotRow = {
-  snapshot_ts: string
-  connector: string
-  account_user: string
-  account_name: string
-  account_type: string
-  total: number | null
-}
-
-type AccountSnapshotAssetRow = {
-  snapshot_ts: string
-  connector: string
-  account_user: string
-  account_name: string
-  account_type: string
-  asset: string
-  balance: number
-  quote: number
-  value: number
-}
-
-type StrategyStatusRow = {
-  id: number
-  active: boolean
-}
-
-type StrategyAccountRefRow = {
-  strategy_id: number
-  connector: string
-  account_user: string
-  account_name: string
-  account_type: string
-}
-
-interface AccountTransfersDatabase {
-  public: {
-    Tables: {
-      accounts: {
-        Row: AccountRow
-        Insert: AccountRow
-        Update: Partial<AccountRow>
-        Relationships: []
-      }
-      account_transfers: {
-        Row: AccountTransferRow
-        Insert: NewAccountTransferRow
-        Update: Partial<NewAccountTransferRow>
-        Relationships: []
-      }
-      account_snapshots: {
-        Row: AccountSnapshotRow
-        Insert: AccountSnapshotRow
-        Update: Partial<AccountSnapshotRow>
-        Relationships: []
-      }
-      account_snapshot_assets: {
-        Row: AccountSnapshotAssetRow
-        Insert: AccountSnapshotAssetRow
-        Update: Partial<AccountSnapshotAssetRow>
-        Relationships: []
-      }
-      strategies: {
-        Row: StrategyStatusRow
-        Insert: StrategyStatusRow
-        Update: Partial<StrategyStatusRow>
-        Relationships: []
-      }
-      strategy_accounts: {
-        Row: StrategyAccountRefRow
-        Insert: StrategyAccountRefRow
-        Update: Partial<StrategyAccountRefRow>
-        Relationships: []
-      }
-    }
-    Views: Record<string, never>
-    Functions: Record<string, never>
-    Enums: Record<string, never>
-    CompositeTypes: Record<string, never>
-  }
-}
-
-const StrictNumber = z.preprocess(
-  (value) => {
-    if (value === '' || value === null || value === undefined) return undefined
-    if (typeof value === 'string') return Number(value)
-    return value
-  },
-  z.number().finite()
-)
-
-const StrictInteger = z.preprocess(
-  (value) => {
-    if (typeof value === 'string') return Number(value)
-    return value
-  },
-  z.number().int()
-)
-
-const AccountRowSchema = z.object({
+export const AccountRefSchema = z.object({
   connector: z.string().min(1),
   account_user: z.string().min(1),
   account_name: z.string().min(1),
   account_type: z.string().min(1)
 })
 
-const AccountRowsSchema = z.array(AccountRowSchema)
+const AccountRefRowsSchema = z.array(AccountRefSchema)
 
-const AccountTransferRowSchema = z.object({
-  id: StrictInteger,
+export const AccountTransferSchema = z.object({
+  id: z.number(),
   ts: z.string().min(1),
   transfer_type: z.enum(TRANSFER_TYPES),
   from_connector: z.string().nullable(),
@@ -158,49 +34,32 @@ const AccountTransferRowSchema = z.object({
   to_account_name: z.string().nullable(),
   to_account_type: z.string().nullable(),
   asset: z.string().min(1),
-  amount: StrictNumber,
+  amount: z.number(),
   note: z.string()
 })
 
-const AccountTransferRowsSchema = z.array(AccountTransferRowSchema)
+const AccountTransferRowsSchema = z.array(AccountTransferSchema)
 
 const LatestSnapshotRowSchema = z.object({
   snapshot_ts: z.string().min(1)
 })
 
-const AccountSnapshotRowSchema = AccountRowSchema.extend({
+const AccountSnapshotRowSchema = AccountRefSchema.extend({
   snapshot_ts: z.string().min(1),
-  total: StrictNumber.nullable()
+  total: z.number().nullable()
 })
 
 const AccountSnapshotRowsSchema = z.array(AccountSnapshotRowSchema)
 
-const AccountSnapshotAssetRowSchema = z.object({
+const AccountSnapshotAssetRowSchema = AccountRefSchema.extend({
   snapshot_ts: z.string().min(1),
-  connector: z.string().min(1),
-  account_user: z.string().min(1),
-  account_name: z.string().min(1),
-  account_type: z.string().min(1),
   asset: z.string().min(1),
-  balance: StrictNumber,
-  quote: StrictNumber,
-  value: StrictNumber
+  balance: z.number(),
+  quote: z.number(),
+  value: z.number()
 })
 
 const AccountSnapshotAssetRowsSchema = z.array(AccountSnapshotAssetRowSchema)
-
-const StrategyStatusRowSchema = z.object({
-  id: StrictInteger,
-  active: z.boolean()
-})
-
-const StrategyStatusRowsSchema = z.array(StrategyStatusRowSchema)
-
-const StrategyAccountRefRowSchema = AccountRowSchema.extend({
-  strategy_id: StrictInteger
-})
-
-const StrategyAccountRefRowsSchema = z.array(StrategyAccountRefRowSchema)
 
 const NewAccountTransferSchema = z.object({
   ts: z.string().datetime(),
@@ -219,7 +78,7 @@ const NewAccountTransferSchema = z.object({
 })
 
 export function useAccounts() {
-  const supabase = useSupabaseClient<AccountTransfersDatabase>()
+  const supabase = useSupabaseClient()
 
   return useAsyncData<Account[]>(
     'accounts',
@@ -230,7 +89,7 @@ export function useAccounts() {
 
       if (error) throw error
 
-      return AccountRowsSchema.parse(data ?? []).sort(compareAccounts)
+      return AccountRefRowsSchema.parse(data ?? []).sort(compareAccounts)
     },
     { default: () => [] }
   )
@@ -240,19 +99,9 @@ function compareSnapshotAssets(a: AccountSnapshotAsset, b: AccountSnapshotAsset)
   return b.value - a.value || a.asset.localeCompare(b.asset)
 }
 
-function activeStrategyAccountKeys(strategies: StrategyStatusRow[], strategyAccounts: StrategyAccountRefRow[]) {
-  const activeStrategyIds = new Set(strategies.filter(strategy => strategy.active).map(strategy => strategy.id))
-
-  return new Set(
-    strategyAccounts
-      .filter(account => activeStrategyIds.has(account.strategy_id))
-      .map(account => accountRefKey(account))
-  )
-}
-
 /** Loads what the accounts held at a snapshot, or only the given one. */
 export function useFetchSnapshotAssets() {
-  const supabase = useSupabaseClient<AccountTransfersDatabase>()
+  const supabase = useSupabaseClient()
 
   return (snapshot_ts: string, account?: AccountRef) => fetchAllRows(AccountSnapshotAssetRowsSchema, (from, to) => supabase
     .from('account_snapshot_assets')
@@ -267,7 +116,7 @@ export function useFetchSnapshotAssets() {
 }
 
 export function useLatestAccountBalances(key = 'account-balances-latest') {
-  const supabase = useSupabaseClient<AccountTransfersDatabase>()
+  const supabase = useSupabaseClient()
   const fetchAssets = useFetchSnapshotAssets()
 
   return useAsyncData<LatestAccountBalances>(
@@ -276,8 +125,7 @@ export function useLatestAccountBalances(key = 'account-balances-latest') {
       const [
         { data: accountData, error: accountError },
         { data: latestData, error: latestError },
-        { data: strategyData, error: strategyError },
-        { data: strategyAccountData, error: strategyAccountError }
+        { data: activeData, error: activeError }
       ] = await Promise.all([
         supabase
           .from('accounts')
@@ -289,23 +137,18 @@ export function useLatestAccountBalances(key = 'account-balances-latest') {
           .limit(1)
           .maybeSingle(),
         supabase
-          .from('strategies')
-          .select('id, active'),
-        supabase
           .from('strategy_accounts')
-          .select('strategy_id, connector, account_user, account_name, account_type')
+          .select('connector, account_user, account_name, account_type, strategies!inner(active)')
+          .eq('strategies.active', true)
+          .is('removed_at', null)
       ])
 
       if (accountError) throw accountError
       if (latestError) throw latestError
-      if (strategyError) throw strategyError
-      if (strategyAccountError) throw strategyAccountError
+      if (activeError) throw activeError
 
-      const accounts = AccountRowsSchema.parse(accountData ?? []).sort(compareAccounts)
-      const activeAccountKeys = activeStrategyAccountKeys(
-        StrategyStatusRowsSchema.parse(strategyData ?? []),
-        StrategyAccountRefRowsSchema.parse(strategyAccountData ?? [])
-      )
+      const accounts = AccountRefRowsSchema.parse(accountData ?? []).sort(compareAccounts)
+      const activeAccountKeys = new Set(AccountRefRowsSchema.parse(activeData ?? []).map(accountRefKey))
       const latestSnapshot = LatestSnapshotRowSchema.nullable().parse(latestData)
       if (!latestSnapshot) {
         return {
@@ -368,7 +211,7 @@ export function useLatestAccountBalances(key = 'account-balances-latest') {
 }
 
 export function useRecentAccountTransfers() {
-  const supabase = useSupabaseClient<AccountTransfersDatabase>()
+  const supabase = useSupabaseClient()
 
   return useAsyncData<AccountTransfer[]>(
     'account-transfers-recent',
@@ -388,7 +231,7 @@ export function useRecentAccountTransfers() {
 }
 
 export function useInsertAccountTransfer() {
-  const supabase = useSupabaseClient<AccountTransfersDatabase>()
+  const supabase = useSupabaseClient()
 
   return async (input: NewAccountTransferInput) => {
     const payload = NewAccountTransferSchema.parse(input)

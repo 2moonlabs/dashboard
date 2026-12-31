@@ -9,61 +9,13 @@ import type { FundingRate, RangePreset } from '~/types'
 // ever sees well-formed FundingRate.
 // ---------------------------------------------------------------------------
 
-type FundingRateRow = {
-  exchange: string
-  symbol: string
-  funding_time: string
-  funding_rate: number
-  funding_interval: number | null
-}
-
-interface FundingRatesDatabase {
-  public: {
-    Tables: {
-      funding_rates: {
-        Row: FundingRateRow
-        Insert: FundingRateRow
-        Update: Partial<FundingRateRow>
-        Relationships: []
-      }
-    }
-    Views: Record<string, never>
-    Functions: {
-      distinct_funding_exchanges: {
-        Args: Record<PropertyKey, never>
-        Returns: string[]
-      }
-      distinct_funding_symbols: {
-        Args: { p_exchange: string }
-        Returns: string[]
-      }
-    }
-    Enums: Record<string, never>
-    CompositeTypes: Record<string, never>
-  }
-}
-
-// Strict numeric schema.
-// Rejects null / undefined / empty string / non-numeric strings / NaN / Infinity.
-// PostgREST serializes Postgres `numeric` as string, so we accept string input
-// but require it to parse to a finite number. z.coerce.number() is NOT used
-// because it silently turns null and '' into 0.
-const StrictNumber = z.preprocess(
-  (v) => {
-    if (v === '' || v === null || v === undefined) return undefined
-    if (typeof v === 'string') return Number(v)
-    return v
-  },
-  z.number().finite()
-)
-
 const StringsSchema = z.array(z.string().min(1))
 
 const FundingRateRowSchema = z.object({
   symbol: z.string().min(1),
   funding_time: z.string().min(1),
-  funding_rate: StrictNumber,
-  funding_interval: StrictNumber.nullable()
+  funding_rate: z.number(),
+  funding_interval: z.number().nullable()
 })
 
 function normalizeFundingRateRow(raw: unknown): FundingRate {
@@ -75,7 +27,7 @@ function normalizeFundingRateRow(raw: unknown): FundingRate {
 // ---------------------------------------------------------------------------
 
 export function useFundingExchanges() {
-  const supabase = useSupabaseClient<FundingRatesDatabase>()
+  const supabase = useSupabaseClient()
   return useAsyncData<{ label: string, value: string }[]>(
     'funding-exchanges',
     async () => {
@@ -93,7 +45,7 @@ export function useFundingExchanges() {
 }
 
 export function useSymbols(exchange: Ref<string | null | undefined>) {
-  const supabase = useSupabaseClient<FundingRatesDatabase>()
+  const supabase = useSupabaseClient()
   return useAsyncData<string[]>(
     'funding-symbols',
     async () => {
@@ -125,7 +77,7 @@ export function useFundingHistory(
   symbol: Ref<string | null | undefined>,
   range: Ref<RangePreset>
 ) {
-  const supabase = useSupabaseClient<FundingRatesDatabase>()
+  const supabase = useSupabaseClient()
   return useAsyncData<FundingRate[]>(
     'funding-history',
     async () => {

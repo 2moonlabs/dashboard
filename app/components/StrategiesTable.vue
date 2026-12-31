@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import type { HeaderContext, SortingState } from '@tanstack/table-core'
 import type { TableColumn } from '@nuxt/ui'
-import type { AccountRef } from '~/types/accounts'
 import { accountRefKey, accountRefLabel } from '~/types/accounts'
-import type { StrategyAccount, StrategyPeriod, StrategyServer, StrategyWithAccounts } from '~/types/strategies'
+import type { StrategyPeriod, StrategyWithAccounts } from '~/types/strategies'
 import { strategiesPnl } from '~/types/strategies'
 import type { ReturnUnit } from '~/utils/number'
 
@@ -34,16 +33,6 @@ watch(() => props.data, () => {
 onMounted(() => {
   now.value = Date.now()
 })
-
-interface AccountGroup {
-  account: AccountRef
-  assets: (string | null)[]
-}
-
-interface ServerGroup {
-  server: string
-  entries: StrategyServer[]
-}
 
 // NAV runs to six figures, where cents are noise.
 const navFormatter = new Intl.NumberFormat('en-US', {
@@ -146,7 +135,7 @@ function pnlCell(pnl: PeriodPnls[keyof PeriodPnls] | undefined, unit: ReturnUnit
   ])
 }
 
-// Opens the strategy's page at that period. Like the server links, it gets no hover styling.
+// Opens the strategy's page at that period. Like the instance links, it gets no hover styling.
 function periodCell({ id }: StrategyWithAccounts, period: keyof PeriodPnls, unit: ReturnUnit) {
   const pnl = rowPnls.value.get(id)?.[period]
   if (!pnl) return placeholder()
@@ -236,63 +225,6 @@ function strategyTags(row: StrategyWithAccounts) {
   return row.tags
 }
 
-function groupedAccounts(accounts: StrategyAccount[]) {
-  const groups = new Map<string, AccountGroup>()
-
-  for (const account of accounts) {
-    const key = accountRefKey(account)
-    const group = groups.get(key) ?? {
-      account,
-      assets: []
-    }
-
-    group.assets.push(account.asset)
-    groups.set(key, group)
-  }
-
-  return [...groups.values()]
-}
-
-function accountAssets(assets: (string | null)[]) {
-  return assets.filter((asset): asset is string => Boolean(asset))
-}
-
-function accountsSortValue(accounts: StrategyAccount[]) {
-  const labels = groupedAccounts(accounts).map((group) => {
-    const assets = accountAssets(group.assets)
-    return [accountRefLabel(group.account), ...assets].join(' ')
-  })
-
-  return sortText(labels.join(' '))
-}
-
-// A strategy can run several dashboards on one host, so the host is printed
-// once per group and its roles are listed under it.
-function groupedServers(servers: StrategyServer[]) {
-  const groups = new Map<string, ServerGroup>()
-
-  for (const server of servers) {
-    const group = groups.get(server.server) ?? {
-      server: server.server,
-      entries: []
-    }
-
-    group.entries.push(server)
-    groups.set(server.server, group)
-  }
-
-  return [...groups.values()]
-}
-
-function serversSortValue(servers: StrategyServer[]) {
-  const labels = groupedServers(servers).map(group => [
-    group.server,
-    ...group.entries.map(entry => entry.label)
-  ].join(' '))
-
-  return sortText(labels.join(' '))
-}
-
 // Wider than the usual placeholder so a silent strategy stands out in the column.
 const activityEmptyMark = '--'
 
@@ -348,7 +280,7 @@ const allColumns: TableColumn<StrategyWithAccounts>[] = [
         h('div', { class: 'flex flex-wrap items-center gap-1' }, [
           // Record id, deliberately not a badge: it is unique per row and not
           // filterable, unlike the tags it sits next to. It doubles as the edit
-          // control, so it is a real button for keyboard users; like the server
+          // control, so it is a real button for keyboard users; like the instance
           // links, it gets no hover styling.
           h('button', {
             'type': 'button',
@@ -367,82 +299,62 @@ const allColumns: TableColumn<StrategyWithAccounts>[] = [
   },
   {
     id: 'account',
-    accessorFn: row => accountsSortValue(row.accounts),
+    accessorFn: row => sortText(row.accounts.map(accountRefLabel).join(' ')),
     header: sortableHeader('Account'),
     sortingFn: 'alphanumeric',
     sortUndefined: 'last',
     cell: ({ row }) => {
-      const groups = groupedAccounts(row.original.accounts)
-      if (!groups.length) return placeholder()
+      const { active, accounts, instances } = row.original
+      if (!accounts.length) return placeholder()
 
-      return h(
+      // Left out where an instance link beside them already has the type of all accounts as its label.
+      const hideType = active && instances.some(({ label }) => accounts.every(account => account.account_type === label))
+
+      return h('div', { class: 'space-y-1.5' }, accounts.map(account => h(
         'div',
-        { class: 'space-y-1.5' },
-        groups.map((group) => {
-          const assets = accountAssets(group.assets)
-          // Left out where a server link beside it already has the account type as its label.
-          const hideType = row.original.servers.some(({ label }) => label === group.account.account_type)
-
-          return h('div', { class: 'space-y-0.5' }, [
-            h('div', { class: 'font-mono text-xs text-highlighted' }, h(
-              resolveComponent('AccountLink'),
-              { account: group.account, hideType }
-            )),
-            assets.length
-              ? h(
-                  'div',
-                  { class: 'flex flex-wrap gap-1' },
-                  assets.map(asset => h(resolveComponent('UBadge'), {
-                    color: 'neutral',
-                    variant: 'soft',
-                    size: 'sm'
-                  }, () => asset))
-                )
-              : null
-          ])
-        })
-      )
+        { key: accountRefKey(account), class: 'font-mono text-xs text-highlighted' },
+        h(resolveComponent('AccountLink'), { account, hideType })
+      )))
     }
   },
   {
-    id: 'server',
-    accessorFn: row => serversSortValue(row.servers),
-    header: sortableHeader('Server'),
+    id: 'instance',
+    accessorFn: row => sortText(row.instances.map(({ instance, label }) => `${instance} ${label}`).join(' ')),
+    header: sortableHeader('Instance'),
     sortingFn: 'alphanumeric',
     sortUndefined: 'last',
     cell: ({ row }) => {
-      const groups = groupedServers(row.original.servers)
-      if (!groups.length) return placeholder()
+      const { active, instances } = row.original
+      if (!instances.length) return placeholder()
 
-      return h(
+      // A strategy can have several links on one instance, so its name is printed
+      // once and they are listed under it.
+      return h('div', { class: 'space-y-1' }, [...Map.groupBy(instances, ({ instance }) => instance)].map(([instance, links]) => h(
         'div',
-        { class: 'space-y-1' },
-        groups.map(group => h(
-          'div',
-          {
-            key: group.server,
-            // w-fit keeps the auto columns at content width: an auto track in a
-            // full-width grid would stretch into the cell's slack.
-            class: 'grid w-fit grid-cols-[auto_auto] items-baseline gap-x-1.5 gap-y-1 whitespace-nowrap'
-          },
-          [
-            h('span', { class: 'text-muted' }, group.server),
-            // col-start-2 puts every role under the first one, leaving the host
-            // column blank from the second row on.
-            ...group.entries.map(server => h(
-              'a',
-              {
-                key: server.id,
-                href: server.url,
-                target: '_blank',
-                rel: 'noopener noreferrer',
-                class: 'col-start-2 text-highlighted'
-              },
-              server.label
-            ))
-          ]
-        ))
-      )
+        {
+          key: instance,
+          // w-fit keeps the auto columns at content width: an auto track in a
+          // full-width grid would stretch into the cell's slack.
+          class: 'grid w-fit grid-cols-[auto_auto] items-baseline gap-x-1.5 gap-y-1 whitespace-nowrap'
+        },
+        [
+          h('span', { class: 'text-muted' }, instance),
+          // None for a stopped strategy, as another one may run there by now.
+          // col-start-2 puts every link under the first one, leaving the first
+          // column blank from the second row on.
+          ...(active ? links : []).map(link => h(
+            'a',
+            {
+              key: link.id,
+              href: link.url,
+              target: '_blank',
+              rel: 'noopener noreferrer',
+              class: 'col-start-2 text-highlighted'
+            },
+            link.label
+          ))
+        ]
+      )))
     }
   },
   {

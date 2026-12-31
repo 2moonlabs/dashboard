@@ -6,63 +6,7 @@ import {
   type AccountVolumeRangeDays
 } from '~/types/accounts'
 
-type AccountVolumeRow = {
-  connector: string
-  account_user: string
-  account_name: string
-  snapshot_ts: string
-  spot_volume_30d: number | null
-  spot_maker_fee: number | null
-  spot_taker_fee: number | null
-  spot_tier_volume: number | null
-  spot_next_tier_volume: number | null
-  futures_volume_30d: number | null
-  futures_maker_fee: number | null
-  futures_taker_fee: number | null
-  futures_tier_volume: number | null
-  futures_next_tier_volume: number | null
-}
-
-type AccountRow = {
-  connector: string
-  account_user: string
-  account_name: string
-  account_type: string
-}
-
 type AccountVolumeRef = Pick<AccountVolume, 'connector' | 'account_user' | 'account_name'>
-
-interface AccountVolumesDatabase {
-  public: {
-    Tables: {
-      accounts: {
-        Row: AccountRow
-        Insert: AccountRow
-        Update: Partial<AccountRow>
-        Relationships: []
-      }
-      account_volumes: {
-        Row: AccountVolumeRow
-        Insert: AccountVolumeRow
-        Update: Partial<AccountVolumeRow>
-        Relationships: []
-      }
-    }
-    Views: Record<string, never>
-    Functions: Record<string, never>
-    Enums: Record<string, never>
-    CompositeTypes: Record<string, never>
-  }
-}
-
-const StrictNumber = z.preprocess(
-  (value) => {
-    if (value === '' || value === null || value === undefined) return undefined
-    if (typeof value === 'string') return Number(value)
-    return value
-  },
-  z.number().finite()
-)
 
 const LatestSnapshotRowSchema = z.object({
   snapshot_ts: z.string().min(1)
@@ -78,24 +22,24 @@ const AccountVolumeRefRowsSchema = z.array(AccountVolumeRefRowSchema)
 
 const AccountVolumeRowSchema = AccountVolumeRefRowSchema.extend({
   snapshot_ts: z.string().min(1),
-  spot_volume_30d: StrictNumber.nullable(),
-  spot_maker_fee: StrictNumber.nullable(),
-  spot_taker_fee: StrictNumber.nullable(),
-  spot_tier_volume: StrictNumber.nullable(),
-  spot_next_tier_volume: StrictNumber.nullable(),
-  futures_volume_30d: StrictNumber.nullable(),
-  futures_maker_fee: StrictNumber.nullable(),
-  futures_taker_fee: StrictNumber.nullable(),
-  futures_tier_volume: StrictNumber.nullable(),
-  futures_next_tier_volume: StrictNumber.nullable()
+  spot_volume_30d: z.number().nullable(),
+  spot_maker_fee: z.number().nullable(),
+  spot_taker_fee: z.number().nullable(),
+  spot_tier_volume: z.number().nullable(),
+  spot_next_tier_volume: z.number().nullable(),
+  futures_volume_30d: z.number().nullable(),
+  futures_maker_fee: z.number().nullable(),
+  futures_taker_fee: z.number().nullable(),
+  futures_tier_volume: z.number().nullable(),
+  futures_next_tier_volume: z.number().nullable()
 })
 
 const AccountVolumeRowsSchema = z.array(AccountVolumeRowSchema)
 
 const AccountVolumeHistoryRowSchema = z.object({
   snapshot_ts: z.string().min(1),
-  spot_volume_30d: StrictNumber.nullable(),
-  futures_volume_30d: StrictNumber.nullable()
+  spot_volume_30d: z.number().nullable(),
+  futures_volume_30d: z.number().nullable()
 })
 
 const AccountVolumeHistoryRowsSchema = z.array(AccountVolumeHistoryRowSchema)
@@ -142,7 +86,7 @@ function mergeLatestAccountVolumes(
 }
 
 export function useAccountVolumes() {
-  const supabase = useSupabaseClient<AccountVolumesDatabase>()
+  const supabase = useSupabaseClient()
 
   return useAsyncData<AccountVolume[]>(
     'account-volumes',
@@ -191,7 +135,7 @@ export function useAccountVolumeHistory(
   accountName: Ref<string | null | undefined>,
   rangeDays: Ref<AccountVolumeRangeDays>
 ) {
-  const supabase = useSupabaseClient<AccountVolumesDatabase>()
+  const supabase = useSupabaseClient()
   const historyKey = computed(() => [
     'account-volume-history',
     connector.value ?? '',

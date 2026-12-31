@@ -1,47 +1,6 @@
 import { z } from 'zod'
 import type { Account } from '~/types/accounts'
-import { strategyPeriods, type StrategyPeriod, type StrategyPoint, type StrategyWithAccounts } from '~/types/strategies'
-
-type AccountSnapshotRow = {
-  snapshot_ts: string
-  connector: string
-  account_user: string
-  account_name: string
-  account_type: string
-  total: number | null
-}
-
-interface HistoryDatabase {
-  public: {
-    Tables: {
-      account_snapshots: {
-        Row: AccountSnapshotRow
-        Insert: AccountSnapshotRow
-        Update: Partial<AccountSnapshotRow>
-        Relationships: []
-      }
-    }
-    Views: Record<string, never>
-    Functions: {
-      strategy_history: {
-        Args: { p_strategy_ids: number[], p_since: string, p_until: string, p_step: string }
-        Returns: { strategy_id: number, points: StrategyPoint[] }[]
-      }
-      account_history: {
-        Args: {
-          p_connector: string
-          p_account_user: string
-          p_account_name: string
-          p_account_type: string
-          p_since: string
-          p_until: string
-          p_step: string
-        }
-        Returns: StrategyPoint[]
-      }
-    }
-  }
-}
+import { strategyPeriods, type StrategyPeriod, type StrategyWithAccounts } from '~/types/strategies'
 
 const PointSchema = z.object({
   snapshot_ts: z.string().min(1),
@@ -53,9 +12,11 @@ const StrategyHistorySchema = z.array(z.object({
   points: z.array(PointSchema)
 }))
 
+const AccountFlowRowsSchema = z.array(AccountTransferSchema.extend({ value: z.number().nullable() }))
+
 /** Loads the totals of each strategy: the first one in the time span, then the last one of every step. */
 export function useFetchStrategyHistory() {
-  const supabase = useSupabaseClient<HistoryDatabase>()
+  const supabase = useSupabaseClient()
 
   return async (strategyIds: number[], since: number, until: string, step: string) => {
     const { data, error } = await supabase.rpc('strategy_history', {
@@ -115,8 +76,7 @@ export function useStrategyHistory(strategy: Ref<StrategyWithAccounts | undefine
  * them, and the assets behind the last one.
  */
 export function useAccountHistory(account: Ref<Account | undefined>, period: Ref<StrategyPeriod>) {
-  const supabase = useSupabaseClient<HistoryDatabase>()
-  const fetchTransfers = useFetchStrategyTransfers()
+  const supabase = useSupabaseClient()
   const fetchAssets = useFetchSnapshotAssets()
 
   return useAsyncData(
@@ -148,7 +108,7 @@ export function useAccountHistory(account: Ref<Account | undefined>, period: Ref
       const p_until = latest.data.snapshot_ts
       const { since, step } = historySpan(value, first.data.snapshot_ts, p_until)
       const p_since = new Date(since).toISOString()
-      const [{ data, error }, transfersOf, latestAssets] = await Promise.all([
+      const [{ data, error }, flows, latestAssets] = await Promise.all([
         supabase.rpc('account_history', {
           p_connector: connector,
           p_account_user: account_user,
@@ -158,19 +118,22 @@ export function useAccountHistory(account: Ref<Account | undefined>, period: Ref
           p_until,
           p_step: step
         }),
-        // Valued like the ones of a strategy that has all assets of the account.
-        fetchTransfers(
-          [{ id: 0, strategy_id: 0, ...accountRef, asset: null }],
-          new Map([[0, { snapshot_ts: p_since }]]),
-          p_until
-        ),
+        fetchAllRows(AccountFlowRowsSchema, (from, to) => supabase
+          .from('account_flows')
+          .select()
+          .match(accountRef)
+          .gt('ts', p_since)
+          .lte('ts', p_until)
+          .order('ts')
+          .order('id')
+          .range(from, to)),
         fetchAssets(p_until, accountRef)
       ])
       if (error) throw error
 
       const points = z.array(PointSchema).parse(data ?? [])
       const [open, close] = [points[0], points.at(-1)]
-      const transfers = transfersOf(0).filter(({ ts }) => open && close
+      const transfers = flows.filter(({ ts }) => open && close
         && Date.parse(ts) > Date.parse(open.snapshot_ts) && Date.parse(ts) <= Date.parse(close.snapshot_ts))
       // The last total is an earlier one when the latest run could not read the account.
       const assets = close && close.snapshot_ts !== p_until
