@@ -7,9 +7,17 @@ const props = defineProps<{
   account?: boolean
 }>()
 
+// As used by sigmabot: dollars, coins pegged to other currencies, and those currencies.
+const stableCoins = new Set([
+  'USD', 'USDC', 'USDT', 'USDS', 'USD1', 'USDG', 'USDE', 'USDP', 'USDD', 'USDQ', 'USDR', 'DAI', 'RLUSD', 'PYUSD', 'FIDD', 'AUSD', 'SOFID',
+  'EURC', 'EUROP', 'EURR', 'TGBP', 'AUDD', 'XSGD',
+  'EUR', 'GBP', 'CAD', 'AUD', 'CHF', 'JPY', 'SGD', 'PLN', 'MXN', 'ZAR', 'BRL', 'CZK'
+])
+
 const maxAssets = props.account ? Infinity : 10
 const signedValue = props.account ? signedCents : signedAmount
 const selectedConnectors = ref<string[]>([])
+const includeStableCoins = ref(props.account)
 const showAll = ref(false)
 const connectorOptions = computed(() => uniqueSortedConnectors(props.balances.map(account => account.connector)))
 
@@ -26,11 +34,14 @@ const rows = computed(() => {
     for (const { asset, value } of account.assets) values.set(asset, (values.get(asset) ?? 0) + value)
   }
 
-  const assets = [...values].sort(([, a], [, b]) => b - a)
+  // Shares are of all assets, also while the stable coins are hidden.
+  const total = [...values.values()].reduce((sum, value) => sum + value, 0)
+  const assets = [...values]
+    .filter(([asset]) => includeStableCoins.value || !stableCoins.has(asset))
+    .sort(([, a], [, b]) => b - a)
   const rest = assets.splice(maxAssets)
   if (rest.length) assets.push([`Other (${rest.length})`, rest.reduce((sum, [, value]) => sum + value, 0)])
 
-  const total = assets.reduce((sum, [, value]) => sum + value, 0)
   const largest = Math.max(...assets.map(([, value]) => value))
 
   return [...assets, ...(showAll.value ? rest : [])].map(([asset, value]) => ({
@@ -46,25 +57,35 @@ const rows = computed(() => {
 <template>
   <UCard :ui="{ header: 'p-4!', body: 'p-4!' }">
     <template #header>
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <p class="text-sm font-medium text-highlighted">
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
+        <p class="mr-auto text-sm font-medium text-highlighted">
           Allocation
           <span
             v-if="missing"
             class="ml-2 font-normal text-stale"
           >Missing account data: {{ missing }}</span>
         </p>
-        <AppFilterSelect
-          v-if="!account"
-          v-model="selectedConnectors"
-          :items="connectorOptions"
-          placeholder="All connectors"
-          class="w-full sm:w-36"
-        />
+        <template v-if="!account">
+          <UCheckbox
+            v-model="includeStableCoins"
+            label="Include stable coins"
+            size="sm"
+            class="items-center"
+          />
+          <AppFilterSelect
+            v-model="selectedConnectors"
+            :items="connectorOptions"
+            placeholder="All connectors"
+            class="w-full sm:w-36"
+          />
+        </template>
       </div>
     </template>
 
-    <ul class="space-y-2.5 text-xs tabular-nums">
+    <p v-if="!rows.length" class="py-10 text-center text-sm text-muted">
+      No assets to show.
+    </p>
+    <ul v-else class="space-y-2.5 text-xs tabular-nums">
       <li
         v-for="(row, i) in rows"
         :key="row.asset"
